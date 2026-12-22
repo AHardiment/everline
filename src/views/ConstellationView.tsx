@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Icon from '../components/Icons.jsx';
-import { BranchChips, BranchDot, EraChips, SectionMark } from '../components/Ornaments.jsx';
-import { createConstellation } from '../lib/constellationEngine.js';
-import { useMediaQuery } from '../lib/hooks.js';
+import Icon from '../components/Icons';
+import { BranchChips, BranchDot, EraChips, SectionMark } from '../components/Ornaments';
+import { createConstellation } from '../lib/constellationEngine';
+import type { ConstellationEngine, ConstellationPick } from '../lib/constellationEngine';
+import { useMediaQuery } from '../lib/hooks';
 import {
   ERAS,
   branchOf,
@@ -17,7 +18,36 @@ import {
   periodLabel,
   relativesOf,
   branchName,
-} from '../lib/archive.js';
+} from '../lib/archive';
+import type { Person } from '../lib/types';
+
+declare global {
+  interface Window {
+    __constellationEngine?: ConstellationEngine | null;
+  }
+}
+
+/** A request to fly the camera to one person, tagged so repeat requests still fire. */
+export interface FocusRequest {
+  id: number;
+  nonce: number;
+}
+
+export interface ConstellationViewProps {
+  selectedId: number | null;
+  onSelect: (id: number, opts?: { openProfile?: boolean; focus?: boolean }) => void;
+  onOpenProfile: () => void;
+  onClearSelection: () => void;
+  branch: string;
+  setBranch: (branch: string) => void;
+  era: string;
+  setEra: (era: string) => void;
+  year: number | null;
+  setYear: (year: number | null) => void;
+  profileOpen: boolean;
+  focusRequest: FocusRequest | null;
+  onFocusHandled?: () => void;
+}
 
 export default function ConstellationView({
   selectedId,
@@ -33,12 +63,12 @@ export default function ConstellationView({
   profileOpen,
   focusRequest,
   onFocusHandled,
-}) {
-  const containerRef = useRef(null);
-  const engineRef = useRef(null);
-  const callbacks = useRef({ onSelect, onHover: null });
+}: ConstellationViewProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<ConstellationEngine | null>(null);
+  const callbacks = useRef({ onSelect });
   const [failed, setFailed] = useState(false);
-  const [hover, setHover] = useState(null);
+  const [hover, setHover] = useState<ConstellationPick | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const isMobile = useMediaQuery('(max-width: 860px)');
   // Rebuild the scene when the theme, accent or motion setting changes (the engine reads them itself).
@@ -53,9 +83,11 @@ export default function ConstellationView({
   }, []);
 
   useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
     const reducedMotion = document.documentElement.dataset.motion === 'reduce';
     const engine = createConstellation({
-      container: containerRef.current,
+      container,
       reducedMotion,
       onPick: (id) => callbacks.current.onSelect(id, { openProfile: true }),
       onHover: (h) => setHover(h),
@@ -83,7 +115,7 @@ export default function ConstellationView({
     }
   }, [focusRequest, onFocusHandled]);
 
-  const selected = selectedId != null ? peopleById.get(selectedId) : null;
+  const selected: Person | null = selectedId != null ? peopleById.get(selectedId) ?? null : null;
   const relatives = useMemo(() => (selected ? relativesOf(selected.id) : null), [selected]);
 
   const activeCount = useMemo(
@@ -91,17 +123,17 @@ export default function ConstellationView({
     [branch, era, year],
   );
 
-  const filtering = branch !== 'all' || year != null || (era && era !== 'all');
+  const filtering = branch !== 'all' || year != null || (era !== '' && era !== 'all');
 
   const handleEra = useCallback(
-    (id) => {
+    (id: string) => {
       setEra(id);
       setYear(null);
     },
     [setEra, setYear],
   );
 
-  const hoverPerson = hover?.id != null ? peopleById.get(hover.id) : null;
+  const hoverPerson = hover?.id != null ? peopleById.get(hover.id) ?? null : null;
 
   const fallbackPeople = useMemo(() => people.filter((p) => isConnected(p)).slice(0, 12), []);
 
@@ -255,7 +287,7 @@ export default function ConstellationView({
           </section>
         ) : null}
 
-        {hoverPerson && !failed ? (
+        {hover && hoverPerson && !failed ? (
           <div className="node-tooltip" style={{ left: hover.x, top: hover.y }} role="status">
             <span className="node-tooltip__branch" style={{ color: branchOf(hoverPerson).colour }}>
               <BranchDot branch={hoverPerson.branch} size={6} glow />

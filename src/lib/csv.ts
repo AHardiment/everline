@@ -1,4 +1,5 @@
 import builtinData from '../data/archive.json';
+import type { Branch, Dataset, Edge, GedRecord, Marriage, Meta, Person, Place, Story, TreeMeta } from './types';
 
 /*
  * CSV import, matching and merge for family trees.
@@ -9,6 +10,246 @@ import builtinData from '../data/archive.json';
 
 export const MAX_ROWS = 20000;
 export const MAX_FILE_BYTES = 8 * 1024 * 1024;
+
+export interface CsvTable {
+  headers: string[];
+  rows: string[][];
+  delimiter: string;
+}
+
+/** One spouse link read from a GEDCOM FAM record. */
+export interface SpouseRef {
+  ref: string;
+  relation: string;
+  date: string;
+  place: string;
+}
+
+/** One cleaned row from a CSV or GEDCOM file, before it becomes a person. */
+export interface ParsedPersonRecord {
+  _row: number;
+  _sid: string;
+  _explicitId: boolean;
+  n: string;
+  bs: string;
+  by: number;
+  dy: number;
+  bd: string;
+  dd: string;
+  rel: string;
+  living: boolean;
+  livingProvided: boolean;
+  group: string;
+  direct: boolean;
+  directProvided: boolean;
+  sideRaw: string;
+  bp: string;
+  dp: string;
+  bLat: number | null;
+  bLon: number | null;
+  dLat: number | null;
+  dLon: number | null;
+  fatherRefs: string[];
+  motherRefs: string[];
+  spouseRefs?: SpouseRef[];
+  ged?: GedRecord | null;
+}
+
+export interface ParsedColumns {
+  hasParentColumns: boolean;
+  hasPlaces: boolean;
+  hasYears: boolean;
+  hasLivingColumn: boolean;
+}
+
+export interface ParsedStats {
+  fileRows: number;
+  people: number;
+  blankRows: number;
+  duplicatesIgnored: number;
+  families?: number;
+  marriages?: number;
+}
+
+export interface ParsedPeople {
+  records: ParsedPersonRecord[];
+  columns: ParsedColumns;
+  warnings: string[];
+  stats: ParsedStats;
+}
+
+export interface MergeOptions {
+  name?: string;
+  fileName?: string;
+  withLayout?: boolean;
+}
+
+export interface ImportEvaluationStats {
+  matched: number;
+  added: number;
+  updated: number;
+  existingCount: number;
+  totalRecords: number;
+  unresolvedRefs?: number;
+  warnings: string[];
+}
+
+export interface MergeStats extends ImportEvaluationStats {
+  unresolvedRefs: number;
+  identical: boolean;
+  allRowsExist: boolean;
+  warnings: string[];
+}
+
+export interface MergeResult {
+  dataset: Dataset;
+  stats: MergeStats;
+}
+
+/** A stored tree with its loaded dataset, used when checking an upload. */
+export interface TreeWithData {
+  meta: TreeMeta;
+  data: Dataset;
+}
+
+export interface ImportCandidate {
+  meta: {
+    id: string;
+    name: string;
+    builtin: boolean;
+    updatedAt: number | null;
+    peopleCount: number;
+  };
+  stats: {
+    matched: number;
+    added: number;
+    updated: number;
+    existingCount: number;
+    totalRecords: number;
+    unresolvedRefs: number;
+    warnings: string[];
+  };
+}
+
+export type ImportEvaluation =
+  | { kind: 'identical' | 'existing' | 'match'; candidate: ImportCandidate }
+  | { kind: 'new' };
+
+export interface PersonMarriageInput {
+  personId?: number | string | null;
+  relation?: string;
+  date?: string;
+  place?: string;
+}
+
+export interface PersonGedFactInput {
+  label?: string;
+  value?: string;
+  date?: string;
+  place?: string;
+}
+
+export interface PersonGedSourceInput {
+  title?: string;
+  author?: string;
+  publication?: string;
+  page?: string;
+  text?: string;
+}
+
+export interface PersonGedInput {
+  given?: string;
+  prefix?: string;
+  suffix?: string;
+  nickname?: string;
+  marriedName?: string;
+  sex?: string;
+  facts?: PersonGedFactInput[];
+  notes?: string[];
+  sources?: PersonGedSourceInput[];
+}
+
+/** Manual edits submitted by the record editor. */
+export interface PersonPatch {
+  n?: string;
+  bs?: string;
+  rel?: string;
+  group?: string;
+  branch?: string;
+  living?: boolean | string;
+  direct?: boolean | string;
+  by?: number | string | null;
+  dy?: number | string | null;
+  bd?: string;
+  dd?: string;
+  bp?: string;
+  dp?: string;
+  bLat?: number | string | null;
+  bLon?: number | string | null;
+  dLat?: number | string | null;
+  dLon?: number | string | null;
+  f?: number | string | null;
+  mo?: number | string | null;
+  marriages?: PersonMarriageInput[];
+  ged?: PersonGedInput | null;
+}
+
+interface WorkingBranch {
+  id: string;
+  name: string;
+  colour: string;
+  count: number;
+  aliases?: string[];
+}
+
+interface BranchBook {
+  list: WorkingBranch[];
+}
+
+interface GazetteerEntry {
+  lat: number;
+  lon: number;
+  approximate: boolean;
+  name: string;
+}
+
+interface WorkingPlace {
+  id: string;
+  name: string;
+  label: string;
+  lat: number;
+  lon: number;
+  approximate: boolean;
+  births: number;
+  deaths: number;
+}
+
+interface PlaceContext {
+  places: Map<string, WorkingPlace>;
+  byCoord: Map<string, string>;
+  byName: Map<string, string>;
+  nextNum: number;
+}
+
+interface LayoutPoint {
+  x: number;
+  y: number;
+  z: number;
+  ax: number;
+}
+
+interface ComputeMetaInput {
+  existing?: Dataset | null;
+  name?: string;
+  sourceFiles?: string[];
+  people: Person[];
+  places: Place[];
+  edges: Edge[];
+  branches: WorkingBranch[];
+  groups: string[];
+  stories: Story[];
+  adjacency: Set<number>[];
+}
 
 const ARCHIVE_BRANCH = { id: 'archive', name: 'Wider archive', colour: '#8E93B8' };
 const BUILTIN_SIDE_IDS = new Set(['a', 'b', 'c', 'd']);
@@ -78,11 +319,11 @@ const PRIVATE_PLACE_NOTE = 'Street-level fields are not imported. Place labels a
 
 /* ---------- Text helpers ---------- */
 
-export const normalizeSpace = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
-const normName = (value) => normalizeSpace(value).toLowerCase();
-const round = (n, digits = 3) => Number(n.toFixed(digits));
+export const normalizeSpace = (value: unknown): string => String(value ?? '').replace(/\s+/g, ' ').trim();
+const normName = (value: unknown): string => normalizeSpace(value).toLowerCase();
+const round = (n: number, digits = 3): number => Number(n.toFixed(digits));
 
-export function cleanPlace(raw) {
+export function cleanPlace(raw: unknown): string {
   let text = normalizeSpace(raw);
   if (!text) return '';
   const segments = text.split(',').map((s) => normalizeSpace(s)).filter(Boolean);
@@ -94,7 +335,7 @@ export function cleanPlace(raw) {
   return text;
 }
 
-function parseYear(value) {
+function parseYear(value: unknown): number {
   const text = String(value ?? '').trim();
   if (!text) return 0;
   const match = text.match(/(?:^|\D)(\d{3,4})(?:\D|$)/);
@@ -103,7 +344,7 @@ function parseYear(value) {
   return Number.isFinite(year) && year >= 900 && year <= 2100 ? year : 0;
 }
 
-function parseBool(value) {
+function parseBool(value: unknown): boolean | null {
   const text = normalizeSpace(value).toLowerCase();
   if (!text) return null;
   if (['1', 'y', 'yes', 'true', 't', 'alive', 'living'].includes(text)) return true;
@@ -111,7 +352,7 @@ function parseBool(value) {
   return null;
 }
 
-export function parseCoordinate(value, limit) {
+export function parseCoordinate(value: unknown, limit: number): number | null {
   const text = normalizeSpace(value);
   if (!text) return null;
   const match = text.match(/^([-+]?\d+(?:[.,]\d+)?)\s*°?\s*([NSEW])?$/i);
@@ -122,7 +363,7 @@ export function parseCoordinate(value, limit) {
   return Math.abs(number) <= limit ? number : null;
 }
 
-function titleish(value) {
+function titleish(value: unknown): string {
   const text = normalizeSpace(value);
   if (!text) return '';
   if (text === text.toLowerCase()) return text.replace(/\b\w/g, (c) => c.toUpperCase());
@@ -131,9 +372,9 @@ function titleish(value) {
 
 /* ---------- CSV parser ---------- */
 
-function detectDelimiter(text) {
+function detectDelimiter(text: string): string {
   const firstLine = text.split(/\r?\n/, 1)[0] || '';
-  const counts = { ',': 0, ';': 0, '\t': 0 };
+  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
   let quoted = false;
   for (const ch of firstLine) {
     if (ch === '"') quoted = !quoted;
@@ -142,11 +383,11 @@ function detectDelimiter(text) {
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][1] > 0 ? Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0] : ',';
 }
 
-export function parseCsvText(text) {
+export function parseCsvText(text: string): CsvTable {
   const source = String(text || '').replace(/^\uFEFF/, '');
   const delimiter = detectDelimiter(source);
-  const rows = [];
-  let row = [];
+  const rows: string[][] = [];
+  let row: string[] = [];
   let field = '';
   let quoted = false;
   for (let i = 0; i < source.length; i++) {
@@ -186,12 +427,12 @@ export function parseCsvText(text) {
   return { headers, rows: rows.slice(1), delimiter };
 }
 
-function normalizeHeader(header) {
+function normalizeHeader(header: string): string {
   return normalizeSpace(header).toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-const ALIAS_LOOKUP = (() => {
-  const map = {};
+const ALIAS_LOOKUP: Record<string, string> = (() => {
+  const map: Record<string, string> = {};
   for (const [key, aliases] of Object.entries(HEADER_ALIASES)) {
     for (const alias of aliases) map[normalizeHeader(alias)] = key;
   }
@@ -200,9 +441,9 @@ const ALIAS_LOOKUP = (() => {
 
 /* ---------- Read and clean rows ---------- */
 
-export function parsePeopleCsv(text) {
+export function parsePeopleCsv(text: string): ParsedPeople {
   const table = parseCsvText(text);
-  const cols = {};
+  const cols: Record<string, number[]> = {};
   for (const key of Object.keys(HEADER_ALIASES)) cols[key] = [];
   table.headers.forEach((header, index) => {
     const key = ALIAS_LOOKUP[normalizeHeader(header)];
@@ -215,8 +456,8 @@ export function parsePeopleCsv(text) {
     throw new Error(`This file has ${table.rows.length.toLocaleString('en-GB')} rows. The limit is ${MAX_ROWS.toLocaleString('en-GB')} lives per file.`);
   }
 
-  const has = (key) => cols[key].length > 0;
-  const get = (row, key) => {
+  const has = (key: string): boolean => cols[key].length > 0;
+  const get = (row: string[], key: string): string => {
     for (const index of cols[key]) {
       const value = normalizeSpace(row[index]);
       if (value !== '') return value;
@@ -224,12 +465,12 @@ export function parsePeopleCsv(text) {
     return '';
   };
 
-  const warnings = [];
-  const records = [];
-  const seen = new Set();
+  const warnings: string[] = [];
+  const records: ParsedPersonRecord[] = [];
+  const seen = new Set<string>();
   let blankRows = 0;
   let duplicatesIgnored = 0;
-  const siblingsIgnored = new Set();
+  const siblingsIgnored = new Set<number>();
 
   for (let rowIndex = 0; rowIndex < table.rows.length; rowIndex++) {
     const row = table.rows[rowIndex];
@@ -259,10 +500,10 @@ export function parsePeopleCsv(text) {
     const birthLon = parseCoordinate(get(row, 'birthlon'), 180);
     const deathLat = parseCoordinate(get(row, 'deathlat'), 90);
     const deathLon = parseCoordinate(get(row, 'deathlon'), 180);
-    const fatherRefs = [get(row, 'fatherid'), get(row, 'father')].filter(Boolean);
-    const motherRefs = [get(row, 'motherid'), get(row, 'mother')].filter(Boolean);
+    const fatherRefs = [get(row, 'fatherid'), get(row, 'father')].filter((v): v is string => Boolean(v));
+    const motherRefs = [get(row, 'motherid'), get(row, 'mother')].filter((v): v is string => Boolean(v));
 
-    const record = {
+    const record: ParsedPersonRecord = {
       _row: rowIndex + 2,
       _sid: sid,
       _explicitId: explicitId,
@@ -349,13 +590,13 @@ export function parsePeopleCsv(text) {
 
 /* ---------- Branches ---------- */
 
-function createBranchBook(existingBranches) {
-  const list = (existingBranches || []).map((b) => ({ id: b.id, name: b.name, colour: b.colour, count: b.count || 0 }));
+function createBranchBook(existingBranches?: Branch[] | null): BranchBook {
+  const list: WorkingBranch[] = (existingBranches || []).map((b) => ({ id: b.id, name: b.name, colour: b.colour, count: b.count || 0 }));
   if (!list.some((b) => b.id === 'archive')) list.push({ ...ARCHIVE_BRANCH, count: 0 });
   return { list };
 }
 
-function nextCustomId(list) {
+function nextCustomId(list: WorkingBranch[]): string {
   let max = 0;
   for (const branch of list) {
     const match = /^x(\d+)$/.exec(branch.id);
@@ -364,14 +605,14 @@ function nextCustomId(list) {
   return `x${max + 1}`;
 }
 
-function insertBeforeArchive(list, branch) {
+function insertBeforeArchive(list: WorkingBranch[], branch: WorkingBranch): WorkingBranch {
   const index = list.findIndex((b) => b.id === 'archive');
   if (index >= 0) list.splice(index, 0, branch);
   else list.push(branch);
   return branch;
 }
 
-function branchIdForLabel(label, book) {
+function branchIdForLabel(label: string, book: BranchBook): string {
   const raw = normalizeSpace(label);
   const key = raw.toLowerCase();
   if (!key || ['archive', 'wider archive', 'wider', 'other', 'unknown', 'none', 'unclassified', 'n/a'].includes(key)) return 'archive';
@@ -395,10 +636,10 @@ function branchIdForLabel(label, book) {
 
 /* ---------- Places and the local gazetteer ---------- */
 
-const coordKey = (lat, lon) => `${round(lat, 3).toFixed(3)},${round(lon, 3).toFixed(3)}`;
+const coordKey = (lat: number, lon: number): string => `${round(lat, 3).toFixed(3)},${round(lon, 3).toFixed(3)}`;
 
-const GAZETTEER = (() => {
-  const map = new Map();
+const GAZETTEER: Map<string, GazetteerEntry> = (() => {
+  const map = new Map<string, GazetteerEntry>();
   for (const place of builtinData.places) {
     const entries = [place.name, place.label].filter(Boolean).map(normName);
     for (const key of entries) {
@@ -408,13 +649,13 @@ const GAZETTEER = (() => {
   return map;
 })();
 
-function createPlaceContext(existingPlaces) {
-  const places = new Map();
-  const byCoord = new Map();
-  const byName = new Map();
+function createPlaceContext(existingPlaces?: Place[] | null): PlaceContext {
+  const places = new Map<string, WorkingPlace>();
+  const byCoord = new Map<string, string>();
+  const byName = new Map<string, string>();
   let nextNum = 1;
   for (const source of existingPlaces || []) {
-    const place = {
+    const place: WorkingPlace = {
       id: source.id,
       name: source.name,
       label: source.label || source.name,
@@ -437,12 +678,13 @@ function createPlaceContext(existingPlaces) {
   return { places, byCoord, byName, nextNum };
 }
 
-function lookupGazetteer(label, placeCtx) {
-  const tryName = (text) => {
+function lookupGazetteer(label: string, placeCtx: PlaceContext): GazetteerEntry | null {
+  const tryName = (text: string): GazetteerEntry | null => {
     const key = normName(text);
     if (!key) return null;
     if (placeCtx.byName.has(key)) {
-      const place = placeCtx.places.get(placeCtx.byName.get(key));
+      const place = placeCtx.places.get(placeCtx.byName.get(key) || '');
+      if (!place) return null;
       return { lat: place.lat, lon: place.lon, approximate: place.approximate, name: place.name };
     }
     const found = GAZETTEER.get(key);
@@ -458,11 +700,11 @@ function lookupGazetteer(label, placeCtx) {
   return null;
 }
 
-function resolvePlace(placeCtx, label, lat, lon) {
+function resolvePlace(placeCtx: PlaceContext, label: string, lat: number | null | undefined, lon: number | null | undefined): string | null {
   const cleanLabel = cleanPlace(label) || normalizeSpace(label);
   const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
-  let finalLat = lat;
-  let finalLon = lon;
+  let finalLat: number = hasCoords ? (lat as number) : 0;
+  let finalLon: number = hasCoords ? (lon as number) : 0;
   let name = cleanLabel;
   let approximate = false;
   if (!hasCoords) {
@@ -478,7 +720,7 @@ function resolvePlace(placeCtx, label, lat, lon) {
   const existingId = placeCtx.byCoord.get(key);
   if (existingId) return existingId;
   const id = `p${placeCtx.nextNum++}`;
-  const place = {
+  const place: WorkingPlace = {
     id,
     name: name || 'Unknown place',
     label: cleanLabel || name || 'Unknown place',
@@ -497,7 +739,7 @@ function resolvePlace(placeCtx, label, lat, lon) {
 
 /* ---------- Matching ---------- */
 
-function extraScore(rec, person) {
+function extraScore(rec: ParsedPersonRecord, person: Person): number {
   let score = 0;
   if (rec.bp && person.bp && normName(rec.bp) === normName(person.bp)) score += 3;
   if (rec.dp && person.dp && normName(rec.dp) === normName(person.dp)) score += 3;
@@ -506,10 +748,10 @@ function extraScore(rec, person) {
   return score;
 }
 
-function pickUnique(rec, candidates) {
+function pickUnique(rec: ParsedPersonRecord, candidates: Person[]): number | null {
   if (!candidates.length) return null;
   if (candidates.length === 1) return candidates[0].id;
-  let best = null;
+  let best: Person | null = null;
   let bestScore = -Infinity;
   let tied = false;
   for (const candidate of candidates) {
@@ -522,7 +764,7 @@ function pickUnique(rec, candidates) {
       tied = true;
     }
   }
-  return tied ? null : best.id;
+  return tied || !best ? null : best.id;
 }
 
 /**
@@ -532,16 +774,16 @@ function pickUnique(rec, candidates) {
  * broken only by matching places, surname and group; a remaining tie is left
  * unmatched rather than guessed.
  */
-export function pairRecordsToExisting(records, existing) {
-  const pairs = new Array(records.length).fill(null);
+export function pairRecordsToExisting(records: ParsedPersonRecord[], existing?: Dataset | null): (number | null)[] {
+  const pairs: (number | null)[] = new Array<number | null>(records.length).fill(null);
   if (!existing) return pairs;
-  const byName = new Map();
+  const byName = new Map<string, Person[]>();
   for (const person of existing.people) {
     const key = normName(person.n);
     if (!byName.has(key)) byName.set(key, []);
-    byName.get(key).push(person);
+    byName.get(key)!.push(person);
   }
-  const used = new Set();
+  const used = new Set<number>();
   for (let i = 0; i < records.length; i++) {
     const rec = records[i];
     const all = (byName.get(normName(rec.n)) || []).filter((p) => !used.has(p.id));
@@ -577,7 +819,12 @@ export function pairRecordsToExisting(records, existing) {
 
 /* ---------- Build and merge ---------- */
 
-function resolveParentRef(refs, targetId, poolSids, poolNames) {
+function resolveParentRef(
+  refs: string[],
+  targetId: number,
+  poolSids: Array<{ _sid: string; id: number }>,
+  poolNames: Array<{ id: number; n: string }>,
+): number | null {
   if (!refs || !refs.length) return null;
   for (const ref of refs) {
     const sidKey = String(ref).trim().toLowerCase();
@@ -594,9 +841,9 @@ function resolveParentRef(refs, targetId, poolSids, poolNames) {
   return null;
 }
 
-function cloneGed(ged) {
+function cloneGed(ged: GedRecord | null | undefined): GedRecord | null {
   if (!ged || typeof ged !== 'object') return null;
-  const copy = { ...ged };
+  const copy: GedRecord = { ...ged };
   if (Array.isArray(ged.facts)) copy.facts = ged.facts.map((f) => ({ ...f }));
   if (Array.isArray(ged.notes)) copy.notes = [...ged.notes];
   if (Array.isArray(ged.sources)) copy.sources = ged.sources.map((s) => ({ ...s }));
@@ -604,26 +851,32 @@ function cloneGed(ged) {
 }
 
 /** Add GEDCOM-only details (events, notes, sources, name parts, sex) to a person. */
-function mergeGed(person, incoming) {
+function mergeGed(person: Person, incoming: GedRecord | null | undefined): boolean {
   if (!incoming || typeof incoming !== 'object') return false;
   const current = person.ged && typeof person.ged === 'object' ? person.ged : null;
   let changed = !current;
-  const next = { ...(current || {}) };
+  const next: Record<string, unknown> = { ...(current || {}) };
+  const incomingMap = incoming as Record<string, unknown>;
   for (const key of ['given', 'prefix', 'suffix', 'nickname', 'marriedName', 'sex']) {
-    const value = incoming[key];
-    if (value && next[key] !== value) {
+    const value = incomingMap[key];
+    if (typeof value === 'string' && value && next[key] !== value) {
       next[key] = value;
       changed = true;
     }
   }
-  const mergeList = (key, fields) => {
-    const add = Array.isArray(incoming[key]) ? incoming[key] : [];
+  const mergeList = (key: 'facts' | 'notes' | 'sources', fields: string[] | null) => {
+    const incomingList = incomingMap[key];
+    const add: unknown[] = Array.isArray(incomingList) ? incomingList : [];
     if (!add.length) return;
-    const existing = Array.isArray(next[key]) ? next[key] : [];
-    const seen = new Set(existing.map((item) => JSON.stringify(item)));
-    const list = [...existing];
+    const existingList: unknown[] = Array.isArray(next[key]) ? (next[key] as unknown[]) : [];
+    const seen = new Set(existingList.map((item) => JSON.stringify(item)));
+    const list = [...existingList];
     for (const raw of add) {
-      const item = fields ? Object.fromEntries(fields.map((f) => [f, raw[f]])) : raw;
+      let item: unknown = raw;
+      if (fields) {
+        const source = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+        item = Object.fromEntries(fields.map((f) => [f, source[f]]));
+      }
       const sig = JSON.stringify(item);
       if (seen.has(sig)) continue;
       seen.add(sig);
@@ -635,13 +888,13 @@ function mergeGed(person, incoming) {
   mergeList('facts', ['label', 'value', 'date', 'place']);
   mergeList('notes', null);
   mergeList('sources', ['title', 'author', 'publication', 'page', 'text']);
-  person.ged = next;
+  person.ged = next as GedRecord;
   return changed;
 }
 
-function blankPerson(id, rec, book, placeCtx, unmapped) {
+function blankPerson(id: number, rec: ParsedPersonRecord, book: BranchBook, placeCtx: PlaceContext, unmapped: Set<string>): Person {
   const branch = branchIdForLabel(rec.sideRaw, book);
-  const person = {
+  const person: Person = {
     id,
     n: rec.n,
     bs: rec.bs || 'Unknown',
@@ -676,9 +929,9 @@ function blankPerson(id, rec, book, placeCtx, unmapped) {
   return person;
 }
 
-function applyRecord(person, rec, book, placeCtx, unmapped) {
+function applyRecord(person: Person, rec: ParsedPersonRecord, book: BranchBook, placeCtx: PlaceContext, unmapped: Set<string>): boolean {
   let changed = false;
-  const set = (field, value) => {
+  const set = <K extends keyof Person>(field: K, value: Person[K]) => {
     if (person[field] !== value) {
       person[field] = value;
       changed = true;
@@ -743,7 +996,7 @@ function applyRecord(person, rec, book, placeCtx, unmapped) {
 
 /* ---------- Deterministic 3D layout ---------- */
 
-function mulberry32(seed) {
+function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a |= 0;
@@ -754,7 +1007,7 @@ function mulberry32(seed) {
   };
 }
 
-function hashText(text) {
+function hashText(text: string): number {
   let hash = 2166136261;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
@@ -763,11 +1016,11 @@ function hashText(text) {
   return hash >>> 0;
 }
 
-function buildLayout(people, edges, yearMin, yearMax) {
+function buildLayout(people: Person[], edges: Edge[], yearMin: number, yearMax: number): void {
   const minYear = Number.isFinite(yearMin) ? yearMin : 1040;
   const maxYear = Number.isFinite(yearMax) && yearMax > minYear ? yearMax : minYear + 20;
   const midYear = (minYear + maxYear) / 2;
-  const xForYear = (year) => ((year - midYear) / (maxYear - minYear)) * 120;
+  const xForYear = (year: number): number => ((year - midYear) / (maxYear - minYear)) * 120;
   const seedText = people
     .slice(0, 120)
     .map((p) => p.n)
@@ -775,8 +1028,8 @@ function buildLayout(people, edges, yearMin, yearMax) {
   const rng = mulberry32(hashText(seedText) ^ Math.imul(people.length, 2654435761));
   const TAU = Math.PI * 2;
   const n = people.length;
-  const adjacency = Array.from({ length: n }, () => new Set());
-  const goodEdges = [];
+  const adjacency = Array.from({ length: n }, () => new Set<number>());
+  const goodEdges: Edge[] = [];
   for (const edge of edges) {
     if (edge.s == null || edge.t == null || !people[edge.s] || !people[edge.t] || edge.s === edge.t) continue;
     goodEdges.push(edge);
@@ -786,8 +1039,8 @@ function buildLayout(people, edges, yearMin, yearMax) {
   const connected = people.filter((p) => adjacency[p.id] && adjacency[p.id].size > 0);
   const connectedSet = new Set(connected.map((p) => p.id));
   const connectedEdges = goodEdges.filter((e) => connectedSet.has(e.s) && connectedSet.has(e.t));
-  const positions = new Array(n);
-  const pos = new Map();
+  const positions: Array<[number, number, number] | undefined> = new Array(n);
+  const pos = new Map<number, LayoutPoint>();
 
   const yearsWithData = connected.map((p) => p.by).filter(Boolean);
   const fallbackYear = yearsWithData.length ? yearsWithData.reduce((a, b) => a + b, 0) / yearsWithData.length : midYear;
@@ -807,9 +1060,9 @@ function buildLayout(people, edges, yearMin, yearMax) {
     const step = 1 - iter / (iterations + 60);
     if (!tooMany) {
       for (let a = 0; a < ids.length; a++) {
-        const pa = pos.get(ids[a]);
+        const pa = pos.get(ids[a])!;
         for (let b = a + 1; b < ids.length; b++) {
-          const pb = pos.get(ids[b]);
+          const pb = pos.get(ids[b])!;
           let dx = pa.x - pb.x;
           let dy = pa.y - pb.y;
           let dz = pa.z - pb.z;
@@ -833,11 +1086,11 @@ function buildLayout(people, edges, yearMin, yearMax) {
       // neighbours instead of every other star, keeping the upload responsive.
       const limit = Math.min(20, Math.max(1, ids.length - 1));
       for (let a = 0; a < ids.length; a++) {
-        const pa = pos.get(ids[a]);
+        const pa = pos.get(ids[a])!;
         for (let k = 1; k <= limit; k++) {
           const b = (a + k * sampleStep) % ids.length;
           if (b === a) continue;
-          const pb = pos.get(ids[b]);
+          const pb = pos.get(ids[b])!;
           let dx = pa.x - pb.x;
           let dy = pa.y - pb.y;
           let dz = pa.z - pb.z;
@@ -856,8 +1109,8 @@ function buildLayout(people, edges, yearMin, yearMax) {
     }
 
     for (const edge of connectedEdges) {
-      const pa = pos.get(edge.s);
-      const pb = pos.get(edge.t);
+      const pa = pos.get(edge.s)!;
+      const pb = pos.get(edge.t)!;
       let dx = pb.x - pa.x;
       let dy = pb.y - pa.y;
       let dz = pb.z - pa.z;
@@ -876,7 +1129,7 @@ function buildLayout(people, edges, yearMin, yearMax) {
     }
 
     for (const id of ids) {
-      const p = pos.get(id);
+      const p = pos.get(id)!;
       p.x += (p.ax - p.x) * 0.06 * step;
       p.y -= p.y * 0.006 * step;
       p.z -= p.z * 0.006 * step;
@@ -884,7 +1137,7 @@ function buildLayout(people, edges, yearMin, yearMax) {
   }
 
   for (const id of ids) {
-    const p = pos.get(id);
+    const p = pos.get(id)!;
     positions[id] = [round(p.x, 3), round(p.y, 3), round(p.z, 3)];
   }
 
@@ -901,14 +1154,17 @@ function buildLayout(people, edges, yearMin, yearMax) {
     positions[p.id] = [round(x, 3), round(y, 3), round(z, 3)];
   }
 
-  for (const p of people) p.pos = positions[p.id];
+  for (const p of people) p.pos = positions[p.id] ?? [0, 0, 0];
 }
 
 /* ---------- Meta ---------- */
 
-function computeMeta({ existing, name, sourceFiles, people, places, edges, branches, groups, stories, adjacency }) {
-  const births = [];
-  const deaths = [];
+function computeMeta({ existing, name, sourceFiles, people, places, edges, branches, groups, stories, adjacency }: ComputeMetaInput): Meta {
+  const prior = existing?.meta as
+    | { yearMin?: number; yearMax?: number; title?: string; sourceFiles?: string[]; sourcePlaceRecords?: number }
+    | undefined;
+  const births: number[] = [];
+  const deaths: number[] = [];
   for (const p of people) {
     if (p.by) births.push(p.by);
     if (p.dy) deaths.push(p.dy);
@@ -917,9 +1173,9 @@ function computeMeta({ existing, name, sourceFiles, people, places, edges, branc
   let yearMin;
   let yearMax;
   const hasLiving = people.some((p) => p.living && !p.dy);
-  if (existing?.meta) {
-    yearMin = Math.min(existing.meta.yearMin ?? (allYears.length ? Math.min(...allYears) : 1040), ...(allYears.length ? allYears : [existing.meta.yearMin ?? 1040]));
-    yearMax = Math.max(existing.meta.yearMax ?? (allYears.length ? Math.max(...allYears) : 2026), ...(allYears.length ? allYears : [existing.meta.yearMax ?? 2026]));
+  if (prior) {
+    yearMin = Math.min(prior.yearMin ?? (allYears.length ? Math.min(...allYears) : 1040), ...(allYears.length ? allYears : [prior.yearMin ?? 1040]));
+    yearMax = Math.max(prior.yearMax ?? (allYears.length ? Math.max(...allYears) : 2026), ...(allYears.length ? allYears : [prior.yearMax ?? 2026]));
     if (hasLiving) yearMax = Math.max(yearMax, 2026);
   } else {
     yearMin = allYears.length ? Math.min(...allYears) : 1900;
@@ -936,17 +1192,17 @@ function computeMeta({ existing, name, sourceFiles, people, places, edges, branc
     if (p.bp) labels.add(normName(p.bp));
     if (p.dp) labels.add(normName(p.dp));
   }
-  const hist = (fn) =>
-    people.reduce((acc, p) => {
+  const hist = (fn: (p: Person) => string): Record<string, number> =>
+    people.reduce<Record<string, number>>((acc, p) => {
       const key = fn(p);
       acc[key] = (acc[key] || 0) + 1;
       return acc;
     }, {});
   const branchList = branches.map((b) => ({ ...b, count: people.filter((p) => p.branch === b.id).length }));
-  const sources = [...new Set([...(sourceFiles || []), ...(existing?.meta?.sourceFiles || [])].filter(Boolean))];
+  const sources = [...new Set([...(sourceFiles || []), ...(prior?.sourceFiles || [])].filter(Boolean))];
 
   return {
-    title: name || existing?.meta?.title || 'Family tree',
+    title: name || prior?.title || 'Family tree',
     source: sources.length ? sources.join(', ') : 'CSV upload',
     sourceFiles: sources,
     generatedAt: new Date().toISOString().slice(0, 10),
@@ -959,10 +1215,10 @@ function computeMeta({ existing, name, sourceFiles, people, places, edges, branc
     latestBirth,
     latestDeath,
     totalPeople: people.length,
-    sourcePlaceRecords: existing?.meta?.sourcePlaceRecords ?? labels.size,
+    sourcePlaceRecords: prior?.sourcePlaceRecords ?? labels.size,
     mappedPlaces: places.length,
-    birthPlaces: places.filter((p) => p.births > 0).length,
-    deathPlaces: places.filter((p) => p.deaths > 0).length,
+    birthPlaces: places.filter((p) => (p.births || 0) > 0).length,
+    deathPlaces: places.filter((p) => (p.deaths || 0) > 0).length,
     peopleWithBirthCoords: people.filter((p) => p.bplace).length,
     peopleWithDeathCoords: people.filter((p) => p.dplace).length,
     peopleWithBothCoords: people.filter((p) => p.bplace && p.dplace).length,
@@ -987,19 +1243,19 @@ function computeMeta({ existing, name, sourceFiles, people, places, edges, branc
  * existing is null). Existing details are kept when a CSV cell is blank.
  * Returns the new dataset plus a change report used for matching.
  */
-export function mergeDataset(existing, parsed, options = {}) {
+export function mergeDataset(existing: Dataset | null | undefined, parsed: ParsedPeople, options: MergeOptions = {}): MergeResult {
   const { name = 'Untitled tree', fileName = '', withLayout = true } = options;
   const records = parsed.records;
-  const people = existing ? existing.people.map((p) => ({ ...p })) : [];
+  const people: Person[] = existing ? existing.people.map((p) => ({ ...p })) : [];
   const existingCount = people.length;
-  const pairs = existing ? pairRecordsToExisting(records, existing) : new Array(records.length).fill(null);
+  const pairs: (number | null)[] = existing ? pairRecordsToExisting(records, existing) : new Array<number | null>(records.length).fill(null);
   const book = createBranchBook(existing?.branches);
   const placeCtx = createPlaceContext(existing?.places);
-  const addedSet = new Set();
-  const updatedIds = new Set();
-  const recordTargetId = new Array(records.length);
-  const unmapped = new Set();
-  const unresolved = [];
+  const addedSet = new Set<number>();
+  const updatedIds = new Set<number>();
+  const recordTargetId: number[] = new Array(records.length);
+  const unmapped = new Set<string>();
+  const unresolved: string[] = [];
   let unresolvedCount = 0;
   let matched = 0;
 
@@ -1028,7 +1284,7 @@ export function mergeDataset(existing, parsed, options = {}) {
     for (const [kind, refs, field] of [
       ['father', rec.fatherRefs, 'f'],
       ['mother', rec.motherRefs, 'mo'],
-    ]) {
+    ] as Array<[string, string[], 'f' | 'mo']>) {
       if (!refs.length) continue;
       const resolved = resolveParentRef(refs, pid, poolSids, poolNames);
       if (resolved != null) {
@@ -1044,18 +1300,18 @@ export function mergeDataset(existing, parsed, options = {}) {
   }
 
   // GEDCOM spouse and marriage links, resolved only from FAM records.
-  const sidToId = new Map();
+  const sidToId = new Map<string, number>();
   for (let i = 0; i < records.length; i++) {
     const sid = records[i]._sid;
     if (sid && !sidToId.has(sid.toLowerCase())) sidToId.set(sid.toLowerCase(), recordTargetId[i]);
   }
-  const marriageKeys = new Set();
-  const marriageKey = (personId, entry) => `${personId}|${entry.personId}|${entry.relation}|${entry.date}|${entry.place}`;
+  const marriageKeys = new Set<string>();
+  const marriageKey = (personId: number, entry: Marriage): string => `${personId}|${entry.personId}|${entry.relation}|${entry.date}|${entry.place}`;
   for (const person of people) {
     if (!Array.isArray(person.marriages)) person.marriages = [];
     for (const entry of person.marriages) marriageKeys.add(marriageKey(person.id, entry));
   }
-  const addMarriage = (personId, entry) => {
+  const addMarriage = (personId: number, entry: Marriage): boolean => {
     const person = people[personId];
     if (!person || entry.personId === personId || !people[entry.personId]) return false;
     if (!Array.isArray(person.marriages)) person.marriages = [];
@@ -1122,13 +1378,13 @@ export function mergeDataset(existing, parsed, options = {}) {
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   // Parent-child edges from recorded references only.
-  const edges = [];
-  const adjacency = Array.from({ length: people.length }, () => new Set());
+  const edges: Edge[] = [];
+  const adjacency = Array.from({ length: people.length }, () => new Set<number>());
   for (const person of people) {
     for (const [kind, parentId] of [
       ['father', person.f],
       ['mother', person.mo],
-    ]) {
+    ] as Array<[string, number | null]>) {
       if (parentId == null || parentId === person.id || !people[parentId]) continue;
       edges.push({ s: parentId, t: person.id, kind });
       adjacency[person.id].add(parentId);
@@ -1142,7 +1398,7 @@ export function mergeDataset(existing, parsed, options = {}) {
   for (const branch of branches) branch.count = people.filter((p) => p.branch === branch.id).length;
   meta.branches = branches;
 
-  const dataset = {
+  const dataset: Dataset = {
     meta,
     branches,
     groups,
@@ -1179,11 +1435,11 @@ export function mergeDataset(existing, parsed, options = {}) {
   };
 }
 
-export function buildNewDataset(parsed, { name, fileName = '' } = {}) {
+export function buildNewDataset(parsed: ParsedPeople, { name, fileName = '' }: { name?: string; fileName?: string } = {}): MergeResult {
   return mergeDataset(null, parsed, { name, fileName, withLayout: true });
 }
 
-function candidateSummary(tree, stats) {
+function candidateSummary(tree: TreeWithData, stats: ImportEvaluationStats): ImportCandidate {
   return {
     meta: {
       id: tree.meta.id,
@@ -1212,8 +1468,8 @@ function candidateSummary(tree, stats) {
  *               a copy when the best match is the read-only original)
  *   new       - no row matches any existing tree
  */
-export function evaluateImport(parsed, treesWithData) {
-  const evals = [];
+export function evaluateImport(parsed: ParsedPeople, treesWithData: TreeWithData[]): ImportEvaluation {
+  const evals: Array<{ tree: TreeWithData; stats: ImportEvaluationStats }> = [];
   for (const tree of treesWithData) {
     const quickPairs = pairRecordsToExisting(parsed.records, tree.data);
     const quickMatched = quickPairs.filter((x) => x != null).length;
@@ -1256,23 +1512,23 @@ export function evaluateImport(parsed, treesWithData) {
  * (parents, edges, places, branches, groups, meta and layout).
  * Throws a plain-language error when a value is not valid.
  */
-export function updatePersonRecord(dataset, personId, patch = {}) {
+export function updatePersonRecord(dataset: Dataset, personId: number, patch: PersonPatch = {}): Dataset {
   const sourcePeople = dataset.people || [];
   const existing = sourcePeople[personId];
   if (!existing) throw new Error('That person could not be found in this tree.');
 
-  const people = sourcePeople.map((p) => ({
+  const people: Person[] = sourcePeople.map((p) => ({
     ...p,
     marriages: Array.isArray(p.marriages) ? p.marriages.map((m) => ({ ...m })) : [],
   }));
   const person = people[personId];
-  const text = (value, max = 200) => normalizeSpace(value).slice(0, max);
-  const bool = (value) => value === true || value === 'true' || value === 'yes' || value === 1;
+  const text = (value: unknown, max = 200): string => normalizeSpace(value).slice(0, max);
+  const bool = (value: unknown): boolean => value === true || value === 'true' || value === 'yes' || value === 1;
 
   const name = text(patch.n, 160);
   if (!name) throw new Error('A name is required.');
 
-  const yearField = (value, label) => {
+  const yearField = (value: unknown, label: string): number => {
     const raw = String(value ?? '').trim();
     if (!raw || raw === '0') return 0;
     const number = Number(raw);
@@ -1284,7 +1540,7 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
   const by = yearField(patch.by, 'Birth year');
   const dy = yearField(patch.dy, 'Death year');
 
-  const coordField = (value, label, limit) => {
+  const coordField = (value: unknown, label: string, limit: number): number | null => {
     const raw = String(value ?? '').trim();
     if (!raw) return null;
     const number = Number(raw.replace(',', '.'));
@@ -1294,7 +1550,7 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
     return round(number, 4);
   };
 
-  const parentField = (value) => {
+  const parentField = (value: unknown): number | null => {
     if (value == null || value === '' || value === 'none') return null;
     const id = Number(value);
     if (!Number.isInteger(id) || !people[id] || id === personId) throw new Error('Choose a valid parent, or leave it as not recorded.');
@@ -1302,9 +1558,9 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
   };
   const father = parentField(patch.f);
   const mother = parentField(patch.mo);
-  const createsLoop = (candidate) => {
-    const seen = new Set();
-    const stack = [candidate];
+  const createsLoop = (candidate: number | null): boolean => {
+    const seen = new Set<number>();
+    const stack: Array<number | null> = [candidate];
     while (stack.length) {
       const id = stack.pop();
       if (id == null || seen.has(id)) continue;
@@ -1319,7 +1575,7 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
   if (mother != null && createsLoop(mother)) throw new Error('That mother is a descendant of this person and would create a loop.');
 
   const placeCtx = createPlaceContext(dataset.places);
-  const editedPlace = (labelRaw, latRaw, lonRaw, kind) => {
+  const editedPlace = (labelRaw: unknown, latRaw: unknown, lonRaw: unknown, kind: string): { label: string; id: string | null } => {
     const label = cleanPlace(labelRaw);
     const hasText = normalizeSpace(labelRaw) !== '';
     const lower = kind.toLowerCase();
@@ -1360,8 +1616,15 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
       person.ged = null;
     } else {
       const g = patch.ged;
-      const next = {};
-      for (const [key, max] of [['given', 120], ['prefix', 120], ['suffix', 120], ['nickname', 120], ['marriedName', 120], ['sex', 12]]) {
+      const next: GedRecord = {};
+      for (const [key, max] of [
+        ['given', 120],
+        ['prefix', 120],
+        ['suffix', 120],
+        ['nickname', 120],
+        ['marriedName', 120],
+        ['sex', 12],
+      ] as Array<['given' | 'prefix' | 'suffix' | 'nickname' | 'marriedName' | 'sex', number]>) {
         const value = text(g[key], max);
         if (value) next[key] = value;
       }
@@ -1391,8 +1654,8 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
   }
 
   if (Array.isArray(patch.marriages)) {
-    const desired = [];
-    const seen = new Set();
+    const desired: Marriage[] = [];
+    const seen = new Set<string>();
     for (const raw of patch.marriages) {
       const otherId = Number(raw?.personId);
       if (!Number.isInteger(otherId) || otherId === personId || !people[otherId]) continue;
@@ -1410,18 +1673,18 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
     // Keep marriage links symmetrical: remove old reverse links, then add both sides.
     for (const other of people) {
       if (other.id === personId) continue;
-      if (other.marriages.some((m) => m.personId === personId)) {
-        other.marriages = other.marriages.filter((m) => m.personId !== personId);
+      if ((other.marriages || []).some((m) => m.personId === personId)) {
+        other.marriages = (other.marriages || []).filter((m) => m.personId !== personId);
       }
     }
     person.marriages = desired.map((entry) => {
-      people[entry.personId].marriages.push({ ...entry, personId });
+      people[entry.personId].marriages!.push({ ...entry, personId });
       return { ...entry };
     });
   }
 
   // Branches: keep the list, refresh counts.
-  const branches = (dataset.branches && dataset.branches.length ? dataset.branches : [{ ...ARCHIVE_BRANCH }]).map((b) => ({ ...b, count: 0 }));
+  const branches: WorkingBranch[] = (dataset.branches && dataset.branches.length ? dataset.branches : [{ ...ARCHIVE_BRANCH }]).map((b) => ({ ...b, count: 0 }));
   if (!branches.some((b) => b.id === 'archive')) branches.push({ ...ARCHIVE_BRANCH, count: 0 });
   const validBranchIds = new Set(branches.map((b) => b.id));
   for (const p of people) {
@@ -1464,13 +1727,13 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   // Edges and adjacency from parent references only.
-  const edges = [];
-  const adjacency = Array.from({ length: people.length }, () => new Set());
+  const edges: Edge[] = [];
+  const adjacency = Array.from({ length: people.length }, () => new Set<number>());
   for (const p of people) {
     for (const [kind, parentIdValue] of [
       ['father', p.f],
       ['mother', p.mo],
-    ]) {
+    ] as Array<[string, number | null]>) {
       if (parentIdValue == null || parentIdValue === p.id || !people[parentIdValue]) continue;
       edges.push({ s: parentIdValue, t: p.id, kind });
       adjacency[p.id].add(parentIdValue);
@@ -1490,14 +1753,14 @@ export function updatePersonRecord(dataset, personId, patch = {}) {
 
 /* ---------- Export ---------- */
 
-function csvCell(value) {
+function csvCell(value: unknown): string {
   const text = value == null ? '' : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function datasetToCsv(dataset) {
-  const placeById = new Map((dataset.places || []).map((p) => [p.id, p]));
-  const branchById = Object.fromEntries((dataset.branches || []).map((b) => [b.id, b]));
+export function datasetToCsv(dataset: Dataset): string {
+  const placeById = new Map<string, Place>((dataset.places || []).map((p) => [p.id, p] as [string, Place]));
+  const branchById = Object.fromEntries((dataset.branches || []).map((b) => [b.id, b])) as Record<string, Branch>;
   const lines = [CSV_COLUMNS.join(',')];
   for (const person of dataset.people || []) {
     const birthPlace = person.bplace ? placeById.get(person.bplace) : null;
@@ -1538,7 +1801,7 @@ export function templateCsv() {
   return `\uFEFF${CSV_COLUMNS.join(',')}\r\n`;
 }
 
-export function fileBaseToName(fileName) {
+export function fileBaseToName(fileName: unknown): string {
   const base = String(fileName || '')
     .replace(/^.*[\\/]/, '')
     .replace(/\.[^.]+$/, '')

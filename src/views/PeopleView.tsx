@@ -1,8 +1,9 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import Icon from '../components/Icons.jsx';
-import { BranchChips, BranchDot, SectionMark } from '../components/Ornaments.jsx';
-import SiteFooter from '../components/SiteFooter.jsx';
-import { useMediaQuery } from '../lib/hooks.js';
+import type { CSSProperties } from 'react';
+import Icon from '../components/Icons';
+import { BranchChips, BranchDot, SectionMark } from '../components/Ornaments';
+import SiteFooter from '../components/SiteFooter';
+import { useMediaQuery } from '../lib/hooks';
 import {
   YEAR_MAX,
   YEAR_MIN,
@@ -18,7 +19,8 @@ import {
   people,
   periodLabel,
   sortPeople,
-} from '../lib/archive.js';
+} from '../lib/archive';
+import type { Person } from '../lib/types';
 
 const QUICK_SEARCHES = ['Ashdown', 'York', '1800', 'London', 'living', 'direct line'];
 const PAGE = 60;
@@ -30,6 +32,24 @@ const CONNECTION_OPTIONS = [
   { id: 'direct', label: 'Direct line' },
 ];
 
+type SelectPerson = (id: number, opts?: { openProfile?: boolean; focus?: boolean }) => void;
+
+interface PeopleSeed {
+  query: string;
+  nonce: number;
+}
+
+interface PeopleViewProps {
+  selectedId: number | null;
+  onSelect: SelectPerson;
+  branch: string;
+  setBranch: (branch: string) => void;
+  era: string;
+  year: number | null;
+  onClearPeriod: () => void;
+  peopleSeed: PeopleSeed | null;
+}
+
 export default function PeopleView({
   selectedId,
   onSelect,
@@ -39,7 +59,7 @@ export default function PeopleView({
   year,
   onClearPeriod,
   peopleSeed,
-}) {
+}: PeopleViewProps) {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('all');
   const [status, setStatus] = useState('all');
@@ -49,7 +69,7 @@ export default function PeopleView({
   const [sort, setSort] = useState('relevance');
   const [limit, setLimit] = useState(PAGE);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const searchRef = useRef(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const isMobile = useMediaQuery('(max-width: 860px)');
   const deferredQuery = useDeferredValue(query);
 
@@ -71,7 +91,7 @@ export default function PeopleView({
     const tokens = deferredQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const yearNum = exactYear.trim() === '' ? null : Number(exactYear);
     const validYear = yearNum != null && Number.isFinite(yearNum) && Number.isInteger(yearNum) ? yearNum : null;
-    const out = [];
+    const out: Person[] = [];
     for (const p of basePeople) {
       if (group !== 'all' && p.group !== group) continue;
       if (status === 'living' && !p.living) continue;
@@ -145,7 +165,7 @@ export default function PeopleView({
               <span>in the wider archive</span>
             </div>
             <div>
-              <strong>{num(meta.living)}</strong>
+              <strong>{num(meta.living ?? 0)}</strong>
               <span>recorded as living</span>
             </div>
           </div>
@@ -330,7 +350,7 @@ export default function PeopleView({
                     <button
                       type="button"
                       className={`person-row ${selectedId === p.id ? 'is-selected' : ''}`}
-                      style={{ '--row-accent': b.colour }}
+                      style={{ '--row-accent': b.colour } as CSSProperties}
                       onClick={() => onSelect(p.id, { openProfile: true })}
                       aria-label={`${p.n}. ${lifespanLabel(p)}. ${b.name}. ${linked ? completenessLabel(p) : 'No recorded parent or child link yet'}. Open profile.`}
                     >

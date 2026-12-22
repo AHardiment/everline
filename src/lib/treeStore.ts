@@ -1,4 +1,5 @@
 import builtinData from '../data/archive.json';
+import type { ActiveTree, Dataset, TreeMeta } from './types';
 
 /*
  * Local tree storage.
@@ -18,7 +19,7 @@ const FLASH_KEY = 'everline.flash';
 
 export const ORIGINAL_NAME = 'The original archive';
 
-function builtinMeta() {
+function builtinMeta(): TreeMeta {
   return {
     id: ORIGINAL_ID,
     name: ORIGINAL_NAME,
@@ -34,17 +35,17 @@ function builtinMeta() {
   };
 }
 
-export function getBuiltinData() {
-  return builtinData;
+export function getBuiltinData(): Dataset {
+  return builtinData as unknown as Dataset;
 }
 
-let dbPromise = null;
+let dbPromise: Promise<IDBDatabase> | null = null;
 
-function openDb() {
+function openDb(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined') return Promise.reject(new Error('This browser cannot save trees locally (IndexedDB is not available).'));
   if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      let request;
+    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+      let request: IDBOpenDBRequest;
       try {
         request = indexedDB.open(DB_NAME, DB_VERSION);
       } catch (err) {
@@ -67,28 +68,28 @@ function openDb() {
   return dbPromise;
 }
 
-function txDone(tx) {
-  return new Promise((resolve, reject) => {
+function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('Local tree storage failed.'));
     tx.onabort = () => reject(tx.error || new Error('Local tree storage was aborted.'));
   });
 }
 
-function requestValue(request) {
-  return new Promise((resolve, reject) => {
+function requestValue<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('Local tree storage read failed.'));
   });
 }
 
 /** Metadata for the built-in tree followed by every locally stored tree. */
-export async function listTrees() {
-  let stored;
+export async function listTrees(): Promise<TreeMeta[]> {
+  let stored: TreeMeta[];
   try {
     const db = await openDb();
     const tx = db.transaction(META_STORE, 'readonly');
-    stored = await requestValue(tx.objectStore(META_STORE).getAll());
+    stored = await requestValue<TreeMeta[]>(tx.objectStore(META_STORE).getAll());
   } catch {
     stored = [];
   }
@@ -96,17 +97,25 @@ export async function listTrees() {
   return [builtinMeta(), ...stored];
 }
 
-export async function loadTreeData(id) {
-  if (id === ORIGINAL_ID) return builtinData;
+export async function loadTreeData(id: string): Promise<Dataset | null> {
+  if (id === ORIGINAL_ID) return getBuiltinData();
   const db = await openDb();
   const tx = db.transaction(DATA_STORE, 'readonly');
-  const row = await requestValue(tx.objectStore(DATA_STORE).get(id));
+  const row = await requestValue<{ id: string; data: Dataset } | undefined>(tx.objectStore(DATA_STORE).get(id));
   return row?.data || null;
 }
 
-export async function saveTree({ id, name, data, sourceFiles = [], createdAt = null }) {
+interface SaveTreeInput {
+  id: string;
+  name: string;
+  data: Dataset;
+  sourceFiles?: string[];
+  createdAt?: number | null;
+}
+
+export async function saveTree({ id, name, data, sourceFiles = [], createdAt = null }: SaveTreeInput): Promise<TreeMeta> {
   const now = Date.now();
-  const meta = {
+  const meta: TreeMeta = {
     id,
     name,
     builtin: false,
@@ -127,7 +136,7 @@ export async function saveTree({ id, name, data, sourceFiles = [], createdAt = n
   return meta;
 }
 
-export async function deleteTree(id) {
+export async function deleteTree(id: string): Promise<void> {
   if (id === ORIGINAL_ID) throw new Error('The original archive cannot be deleted.');
   const db = await openDb();
   const tx = db.transaction([META_STORE, DATA_STORE], 'readwrite');
@@ -136,7 +145,7 @@ export async function deleteTree(id) {
   await txDone(tx);
 }
 
-export function setActiveTreeId(id) {
+export function setActiveTreeId(id: string): void {
   try {
     window.localStorage.setItem(ACTIVE_KEY, id);
   } catch {
@@ -144,7 +153,7 @@ export function setActiveTreeId(id) {
   }
 }
 
-export function getActiveTreeId() {
+export function getActiveTreeId(): string {
   try {
     return window.localStorage.getItem(ACTIVE_KEY) || ORIGINAL_ID;
   } catch {
@@ -153,13 +162,13 @@ export function getActiveTreeId() {
 }
 
 /** Tree metadata + dataset for the active tree, with a safe fallback to the original. */
-export async function getActiveTree() {
+export async function getActiveTree(): Promise<ActiveTree> {
   const wanted = getActiveTreeId();
   if (wanted !== ORIGINAL_ID) {
     try {
       const db = await openDb();
       const tx = db.transaction(META_STORE, 'readonly');
-      const meta = await requestValue(tx.objectStore(META_STORE).get(wanted));
+      const meta = await requestValue<TreeMeta | undefined>(tx.objectStore(META_STORE).get(wanted));
       if (meta) {
         const data = await loadTreeData(wanted);
         if (data) return { meta, data };
@@ -169,10 +178,10 @@ export async function getActiveTree() {
     }
     setActiveTreeId(ORIGINAL_ID);
   }
-  return { meta: builtinMeta(), data: builtinData };
+  return { meta: builtinMeta(), data: getBuiltinData() };
 }
 
-export function setFlash(message) {
+export function setFlash(message: string): void {
   try {
     window.sessionStorage.setItem(FLASH_KEY, message);
   } catch {
@@ -180,7 +189,7 @@ export function setFlash(message) {
   }
 }
 
-export function takeFlash() {
+export function takeFlash(): string {
   try {
     const message = window.sessionStorage.getItem(FLASH_KEY);
     if (message) window.sessionStorage.removeItem(FLASH_KEY);
@@ -190,7 +199,7 @@ export function takeFlash() {
   }
 }
 
-export function reloadWithTree(id) {
+export function reloadWithTree(id: string): void {
   setActiveTreeId(id);
   window.location.reload();
 }

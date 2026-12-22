@@ -1,4 +1,6 @@
-import { MAX_ROWS, cleanPlace, normalizeSpace, parseCoordinate } from './csv.js';
+import { MAX_ROWS, cleanPlace, normalizeSpace, parseCoordinate } from './csv';
+import type { ParsedPeople, ParsedPersonRecord, SpouseRef } from './csv';
+import type { GedFact, GedRecord } from './types';
 
 /*
  * GEDCOM import for family trees.
@@ -12,6 +14,20 @@ import { MAX_ROWS, cleanPlace, normalizeSpace, parseCoordinate } from './csv.js'
  * kept on each person under `ged` (and `spouseRefs`) and shown in profiles.
  */
 
+interface GedcomLine {
+  level: number;
+  xref: string | null;
+  tag: string;
+  value: string;
+}
+
+interface GedcomNode {
+  tag: string;
+  xref: string | null;
+  value: string;
+  children: GedcomNode[];
+}
+
 const MONTHS = /\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\b/g;
 
 const SKIP_TAGS = new Set([
@@ -19,7 +35,7 @@ const SKIP_TAGS = new Set([
   '_UID', 'ALIA', 'ANCI', 'DESI', 'SUBM', 'AFN', 'RESN', 'CREA', 'UPDT', '_STAT', '_PHOTO',
 ]);
 
-const FACT_LABELS = {
+const FACT_LABELS: Record<string, string> = {
   CHR: 'Christening',
   BAPM: 'Baptism',
   BARM: 'Bar Mitzvah',
@@ -63,7 +79,7 @@ const LIMITS = { notes: 3000, sources: 400, place: 90, value: 160, date: 80 };
 
 /* ---------- Text decoding ---------- */
 
-export function decodeGedcomBytes(buffer) {
+export function decodeGedcomBytes(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   if (bytes.length >= 2) {
     if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
@@ -80,16 +96,16 @@ export function decodeGedcomBytes(buffer) {
   }
 }
 
-export function looksLikeGedcom(text) {
+export function looksLikeGedcom(text: unknown): boolean {
   const source = String(text || '').replace(/^\uFEFF/, '').slice(0, 4000);
   return /^\s*0\s+(@[^@\r\n]+@\s+)?(HEAD|INDI|FAM|TRLR)\b/m.test(source);
 }
 
 /* ---------- Line tree ---------- */
 
-function parseGedcomLines(text) {
+function parseGedcomLines(text: string): { lines: GedcomLine[]; malformed: number } {
   const source = String(text || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-  const lines = [];
+  const lines: GedcomLine[] = [];
   let malformed = 0;
   for (const raw of source.split('\n')) {
     if (!raw.trim()) continue;
@@ -112,12 +128,12 @@ function parseGedcomLines(text) {
   return { lines, malformed };
 }
 
-function buildNodes(lines, start, parentLevel) {
-  const nodes = [];
+function buildNodes(lines: GedcomLine[], start: number, parentLevel: number): { nodes: GedcomNode[]; next: number } {
+  const nodes: GedcomNode[] = [];
   let i = start;
   while (i < lines.length && lines[i].level > parentLevel) {
     const line = lines[i];
-    const node = { tag: line.tag, xref: line.xref, value: line.value, children: [] };
+    const node: GedcomNode = { tag: line.tag, xref: line.xref, value: line.value, children: [] };
     const sub = buildNodes(lines, i + 1, line.level);
     node.children = sub.nodes;
     nodes.push(node);
@@ -126,9 +142,11 @@ function buildNodes(lines, start, parentLevel) {
   return { nodes, next: i };
 }
 
-const findChild = (node, tag) => (node ? node.children.find((c) => c.tag === tag) || null : null);
-const findChildren = (node, tag) => (node ? node.children.filter((c) => c.tag === tag) : []);
-function findDescendant(node, tag) {
+const findChild = (node: GedcomNode | null | undefined, tag: string): GedcomNode | null =>
+  node ? node.children.find((c) => c.tag === tag) || null : null;
+const findChildren = (node: GedcomNode | null | undefined, tag: string): GedcomNode[] =>
+  node ? node.children.filter((c) => c.tag === tag) : [];
+function findDescendant(node: GedcomNode, tag: string): GedcomNode | null {
   for (const child of node.children) {
     if (child.tag === tag) return child;
     const deeper = findDescendant(child, tag);
@@ -139,7 +157,16 @@ function findDescendant(node, tag) {
 
 /* ---------- Field parsers ---------- */
 
-function parseNameNode(node) {
+interface ParsedName {
+  name: string;
+  given: string;
+  surname: string;
+  prefix: string;
+  suffix: string;
+  nickname: string;
+}
+
+function parseNameNode(node: GedcomNode | null): ParsedName {
   if (!node) return { name: '', given: '', surname: '', prefix: '', suffix: '', nickname: '' };
   const raw = normalizeSpace(node.value || '');
   const givn = normalizeSpace(findChild(node, 'GIVN')?.value || '');
@@ -149,8 +176,8 @@ function parseNameNode(node) {
   const nickname = normalizeSpace(findChild(node, 'NICK')?.value || '').replace(/^["'“”]+|["'“”]+$/g, '');
 
   if (/\/[^/]*\//.test(raw)) {
-    const surnames = [];
-    const others = [];
+    const surnames: string[] = [];
+    const others: string[] = [];
     raw.split('/').forEach((part, index) => {
       const text = normalizeSpace(part);
       if (!text) return;
@@ -166,7 +193,7 @@ function parseNameNode(node) {
   return { name, given: raw ? raw : givn, surname: surn, prefix, suffix, nickname };
 }
 
-function parseGedcomDate(raw) {
+function parseGedcomDate(raw: unknown): { year: number; date: string } {
   const text = normalizeSpace(raw);
   if (!text) return { year: 0, date: '' };
   const cleaned = text
@@ -186,7 +213,7 @@ function parseGedcomDate(raw) {
   return { year, date: display };
 }
 
-function parseGedcomCoord(raw, limit) {
+function parseGedcomCoord(raw: unknown, limit: number): number | null {
   const compact = normalizeSpace(raw).replace(/\s+/g, '');
   if (!compact) return null;
   const lead = /^([NSEW])([-+]?\d+(?:[.,]\d+)?)$/i.exec(compact);
@@ -194,7 +221,14 @@ function parseGedcomCoord(raw, limit) {
   return parseCoordinate(text, limit);
 }
 
-function readEvent(node) {
+interface GedcomEvent {
+  date: { year: number; date: string };
+  place: string;
+  lat: number | null;
+  lon: number | null;
+}
+
+function readEvent(node: GedcomNode | null): GedcomEvent | null {
   if (!node) return null;
   const date = parseGedcomDate(findChild(node, 'DATE')?.value || '');
 
@@ -220,15 +254,16 @@ function readEvent(node) {
   };
 }
 
-const humanTag = (tag) => {
-  if (FACT_LABELS[tag]) return FACT_LABELS[tag];
+const humanTag = (tag: string): string => {
+  const label = FACT_LABELS[tag];
+  if (label) return label;
   const text = tag.replace(/^_/, '').replace(/_/g, ' ').toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
 /* ---------- Main parser ---------- */
 
-export function parseGedcomText(text) {
+export function parseGedcomText(text: string): ParsedPeople {
   const source = String(text || '').replace(/^\uFEFF/, '');
   if (!/\S/.test(source)) throw new Error('The file is empty.');
 
@@ -244,8 +279,8 @@ export function parseGedcomText(text) {
   }
 
   // Shared NOTE and SOUR records live at the top level.
-  const noteStore = new Map();
-  const sourceStore = new Map();
+  const noteStore = new Map<string, string>();
+  const sourceStore = new Map<string, { title: string; author: string; publication: string }>();
   for (const node of top) {
     const xref = node.xref ? node.xref.replace(/@/g, '') : '';
     if (!xref) continue;
@@ -259,8 +294,8 @@ export function parseGedcomText(text) {
     }
   }
 
-  const records = [];
-  const byXref = new Map();
+  const records: ParsedPersonRecord[] = [];
+  const byXref = new Map<string, ParsedPersonRecord>();
   let unnamed = 0;
   const currentYear = new Date().getFullYear();
 
@@ -294,11 +329,11 @@ export function parseGedcomText(text) {
     const sex = normalizeSpace(findChild(indi, 'SEX')?.value || '').toUpperCase().slice(0, 12);
 
     // Everything else recorded on the person: events and attributes.
-    const facts = [];
-    const factKeys = new Set();
-    const addFact = (fact) => {
+    const facts: GedFact[] = [];
+    const factKeys = new Set<string>();
+    const addFact = (fact: { label?: unknown; value?: unknown; date?: unknown; place?: unknown }): void => {
       if (facts.length >= MAX_FACTS) return;
-      const clean = {
+      const clean: GedFact = {
         label: normalizeSpace(fact.label).slice(0, 60),
         value: normalizeSpace(fact.value || '').slice(0, LIMITS.value),
         date: normalizeSpace(fact.date || '').slice(0, LIMITS.date),
@@ -371,7 +406,7 @@ export function parseGedcomText(text) {
       if (sources.length >= MAX_SOURCES) break;
     }
 
-    const gebDetails = {};
+    const gebDetails: GedRecord = {};
     if (nameInfo.given && nameInfo.given !== nameInfo.name) gebDetails.given = nameInfo.given.slice(0, LIMITS.value);
     if (nameInfo.prefix) gebDetails.prefix = nameInfo.prefix.slice(0, LIMITS.value);
     if (nameInfo.suffix) gebDetails.suffix = nameInfo.suffix.slice(0, LIMITS.value);
@@ -382,7 +417,7 @@ export function parseGedcomText(text) {
     if (notes.length) gebDetails.notes = notes;
     if (sources.length) gebDetails.sources = sources;
 
-    const record = {
+    const record: ParsedPersonRecord = {
       _row: i + 1,
       _sid: xref || `__indi${i + 1}`,
       _explicitId: Boolean(xref),
@@ -414,19 +449,26 @@ export function parseGedcomText(text) {
     if (xref && !byXref.has(xref)) byXref.set(xref, record);
   }
 
-  const refOf = (node) => (node?.value || '').replace(/@/g, '').trim();
-  const marriageEvents = (fam) => {
-    const events = [];
+  const refOf = (node: GedcomNode | null): string => (node?.value || '').replace(/@/g, '').trim();
+  const marriageEvents = (fam: GedcomNode): Array<{ relation: string; date: string; place: string }> => {
+    const events: Array<{ relation: string; date: string; place: string }> = [];
     const marr = findChild(fam, 'MARR');
     if (marr) {
       const ev = readEvent(marr);
-      events.push({ relation: 'Marriage', date: ev.date.date, place: ev.place });
+      if (ev) events.push({ relation: 'Marriage', date: ev.date.date, place: ev.place });
     }
-    for (const [tag, relation] of [['DIV', 'Divorce'], ['DIVF', 'Divorce filed'], ['ENGA', 'Engagement'], ['MARB', 'Marriage banns'], ['MARC', 'Marriage contract']]) {
+    const marriageTags: Array<[string, string]> = [
+      ['DIV', 'Divorce'],
+      ['DIVF', 'Divorce filed'],
+      ['ENGA', 'Engagement'],
+      ['MARB', 'Marriage banns'],
+      ['MARC', 'Marriage contract'],
+    ];
+    for (const [tag, relation] of marriageTags) {
       const node = findChild(fam, tag);
       if (!node) continue;
       const ev = readEvent(node);
-      events.push({ relation, date: ev.date.date, place: ev.place });
+      if (ev) events.push({ relation, date: ev.date.date, place: ev.place });
     }
     if (!marr && !events.length) events.push({ relation: 'Marriage', date: '', place: '' });
     return events;
@@ -453,21 +495,23 @@ export function parseGedcomText(text) {
     const husband = byXref.get(father);
     const wife = byXref.get(mother);
     if (husband && wife && father !== mother) {
+      const husbandSpouses: SpouseRef[] = husband.spouseRefs ?? [];
+      const wifeSpouses: SpouseRef[] = wife.spouseRefs ?? [];
       for (const event of marriageEvents(fam)) {
         const key = `${event.relation}|${event.date}|${event.place}`;
-        if (!husband.spouseRefs.some((s) => s.ref === mother && `${s.relation}|${s.date}|${s.place}` === key)) {
-          husband.spouseRefs.push({ ref: mother, ...event });
+        if (!husbandSpouses.some((s) => s.ref === mother && `${s.relation}|${s.date}|${s.place}` === key)) {
+          husbandSpouses.push({ ref: mother, ...event });
           marriageCount += 1;
         }
-        if (!wife.spouseRefs.some((s) => s.ref === father && `${s.relation}|${s.date}|${s.place}` === key)) {
-          wife.spouseRefs.push({ ref: father, ...event });
+        if (!wifeSpouses.some((s) => s.ref === father && `${s.relation}|${s.date}|${s.place}` === key)) {
+          wifeSpouses.push({ ref: father, ...event });
           marriageCount += 1;
         }
       }
     }
   }
 
-  const warnings = [];
+  const warnings: string[] = [];
   if (unnamed) warnings.push(`${unnamed.toLocaleString('en-GB')} person record${unnamed === 1 ? '' : 's'} had no name and ${unnamed === 1 ? 'was' : 'were'} skipped.`);
   if (malformed) warnings.push(`${malformed.toLocaleString('en-GB')} line${malformed === 1 ? '' : 's'} could not be read and ${malformed === 1 ? 'was' : 'were'} skipped.`);
   if (familyLinks === 0) warnings.push('No family links (FAM records with parents and children) were found, so every life will appear as an unlinked star.');

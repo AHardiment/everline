@@ -1,7 +1,9 @@
-import Icon from './Icons.jsx';
-import { YEAR_MIN, branches } from '../lib/archive.js';
+import type { CSSProperties, HTMLAttributes, MouseEventHandler, ReactNode } from 'react';
+import Icon, { type IconName } from './Icons';
+import { YEAR_MIN, branches } from '../lib/archive';
+import type { Branch, Era } from '../lib/types';
 
-export function Wordmark({ compact = false }) {
+export function Wordmark({ compact = false }: { compact?: boolean }) {
   return (
     <span className={`wordmark ${compact ? 'wordmark--compact' : ''}`}>
       <span className="wordmark__spark" aria-hidden="true">
@@ -21,7 +23,7 @@ export function Wordmark({ compact = false }) {
   );
 }
 
-export function SectionMark({ index, label, className = '' }) {
+export function SectionMark({ index, label, className = '' }: { index: string; label: string; className?: string }) {
   return (
     <p className={`section-mark ${className}`}>
       <span className="section-mark__index">{index}</span>
@@ -31,33 +33,49 @@ export function SectionMark({ index, label, className = '' }) {
   );
 }
 
-export function BranchDot({ branch, size = 8, glow = false }) {
-  const b = branches.find((x) => x.id === branch) || branches[branches.length - 1];
+export function BranchDot({ branch, size = 8, glow = false }: { branch: string; size?: number; glow?: boolean }) {
+  const b: Branch = branches.find((x) => x.id === branch) || branches[branches.length - 1];
   return (
     <span
       className={`branch-dot ${glow ? 'branch-dot--glow' : ''}`}
-      style={{ '--dot': b.colour, width: size, height: size }}
+      style={{ '--dot': b.colour, width: size, height: size } as CSSProperties}
       aria-hidden="true"
     />
   );
 }
 
-export function BranchLegend({ compact = false, counts = false }) {
+export function BranchLegend({ compact = false, counts = false }: { compact?: boolean; counts?: boolean }) {
   return (
     <ul className={`branch-legend ${compact ? 'branch-legend--compact' : ''}`} aria-label="Family branch colours">
       {branches.map((b) => (
         <li key={b.id}>
           <BranchDot branch={b.id} size={compact ? 6 : 8} />
           <span>{b.name}</span>
-          {counts ? <em>{b.count.toLocaleString('en-GB')}</em> : null}
+          {counts ? <em>{(b.count ?? 0).toLocaleString('en-GB')}</em> : null}
         </li>
       ))}
     </ul>
   );
 }
 
-export function BranchChips({ value, onChange, includeAll = true, counts = true, compact = false, label = 'Filter by family branch' }) {
-  const list = includeAll ? [{ id: 'all', name: 'All lines', colour: 'var(--ivory-dim)', count: null }] : [];
+interface ChipBranch {
+  id: string;
+  name: string;
+  colour: string;
+  count?: number | null;
+}
+
+export interface BranchChipsProps {
+  value: string;
+  onChange: (id: string) => void;
+  includeAll?: boolean;
+  counts?: boolean;
+  compact?: boolean;
+  label?: string;
+}
+
+export function BranchChips({ value, onChange, includeAll = true, counts = true, compact = false, label = 'Filter by family branch' }: BranchChipsProps) {
+  const list: ChipBranch[] = includeAll ? [{ id: 'all', name: 'All lines', colour: 'var(--ivory-dim)', count: null }] : [];
   return (
     <div className={`chip-row ${compact ? 'chip-row--compact' : ''}`} role="group" aria-label={label}>
       {list.concat(branches).map((b) => (
@@ -67,7 +85,7 @@ export function BranchChips({ value, onChange, includeAll = true, counts = true,
           className={`chip ${value === b.id ? 'is-active' : ''}`}
           aria-pressed={value === b.id}
           onClick={() => onChange(b.id)}
-          style={value === b.id && b.id !== 'all' ? { '--chip-accent': b.colour } : undefined}
+          style={value === b.id && b.id !== 'all' ? ({ '--chip-accent': b.colour } as CSSProperties) : undefined}
         >
           {b.id !== 'all' ? <span className="chip__dot" style={{ background: b.colour }} aria-hidden="true" /> : null}
           <span>{b.name}</span>
@@ -78,7 +96,17 @@ export function BranchChips({ value, onChange, includeAll = true, counts = true,
   );
 }
 
-export function EraChips({ era, year, onEra, onClearYear, eras, compact = false, label = 'Filter by historical period' }) {
+export interface EraChipsProps {
+  era: string;
+  year: number | null;
+  onEra: (id: string) => void;
+  onClearYear: () => void;
+  eras: Era[];
+  compact?: boolean;
+  label?: string;
+}
+
+export function EraChips({ era, year, onEra, onClearYear, eras, compact = false, label = 'Filter by historical period' }: EraChipsProps) {
   return (
     <div className={`chip-row ${compact ? 'chip-row--compact' : ''}`} role="group" aria-label={label}>
       {eras.map((e) => {
@@ -106,7 +134,7 @@ export function EraChips({ era, year, onEra, onClearYear, eras, compact = false,
   );
 }
 
-export function MetaRow({ items }) {
+export function MetaRow({ items }: { items: ReadonlyArray<[string, ReactNode]> }) {
   return (
     <dl className="meta-row">
       {items.map(([term, value]) => (
@@ -119,7 +147,16 @@ export function MetaRow({ items }) {
   );
 }
 
-export function CTA({ children, onClick, href, variant = 'primary', icon = 'arrowRight', className = '', ...rest }) {
+export interface CTAProps extends Omit<HTMLAttributes<HTMLElement>, 'onClick' | 'className' | 'children'> {
+  children: ReactNode;
+  onClick?: MouseEventHandler<HTMLElement>;
+  href?: string;
+  variant?: 'primary' | 'ghost';
+  icon?: IconName | null;
+  className?: string;
+}
+
+export function CTA({ children, onClick, href, variant = 'primary', icon = 'arrowRight', className = '', ...rest }: CTAProps) {
   const cls = `cta cta--${variant} ${className}`;
   const content = (
     <>

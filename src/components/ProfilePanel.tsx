@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { geoEqualEarth, geoGraticule10, geoInterpolate, geoPath } from 'd3-geo';
-import Icon from './Icons.jsx';
-import { BranchDot } from './Ornaments.jsx';
+import type { GeoPermissibleObjects } from 'd3-geo';
+import Icon from './Icons';
+import { BranchDot } from './Ornaments';
+import type { GedRecord, Marriage, Person, Place, Story } from '../lib/types';
 import {
   ERAS,
   PRESENT,
@@ -29,34 +32,45 @@ import {
   siblingsOf,
   storiesByPerson,
   ancestorsOf,
-} from '../lib/archive.js';
+} from '../lib/archive';
 
 /* ---------- Mini relationship constellation ---------- */
 
-function polar(cx, cy, angleDeg, radius) {
+type Relatives = ReturnType<typeof relativesOf>;
+
+interface RelNode {
+  key: string;
+  x: number;
+  y: number;
+  person: Person;
+  kind: string;
+  angle: number;
+}
+
+function polar(cx: number, cy: number, angleDeg: number, radius: number): [number, number] {
   const a = (angleDeg * Math.PI) / 180;
   return [cx + Math.cos(a) * radius, cy + Math.sin(a) * radius * 0.9];
 }
 
-function clusterAngles(count, start, end) {
+function clusterAngles(count: number, start: number, end: number): number[] {
   if (count <= 0) return [];
   if (count === 1) return [(start + end) / 2];
   return Array.from({ length: count }, (_, i) => start + ((end - start) * i) / (count - 1));
 }
 
-function shortName(name) {
+function shortName(name: string): string {
   const base = name.replace(/\s*\(.*?\)\s*/g, ' ').replace(/"/g, '').trim();
   const parts = base.split(/\s+/);
   return parts.length > 2 ? `${parts[0]} ${parts[parts.length - 1]}` : base;
 }
 
-function RelConstellation({ person, relatives, onPick }) {
+function RelConstellation({ person, relatives, onPick }: { person: Person; relatives: Relatives; onPick: (id: number) => void }) {
   const W = 420;
   const H = 236;
   const cx = 210;
   const cy = 114;
 
-  const nodes = [];
+  const nodes: RelNode[] = [];
   const parentList = relatives.parents.slice(0, 2);
   clusterAngles(parentList.length, -128, -52).forEach((angle, i) => {
     const item = parentList[i];
@@ -157,8 +171,17 @@ function RelConstellation({ person, relatives, onPick }) {
 
 /* ---------- Mini journey map ---------- */
 
-function buildJourneyMap(from, to) {
-  const points = [from, to].filter(Boolean);
+interface JourneyData {
+  fromPoint: [number, number] | null;
+  toPoint: [number, number] | null;
+  arc: string;
+  countryPaths: string[];
+  graticule: string | null;
+  same: boolean;
+}
+
+function buildJourneyMap(from: Place | null | undefined, to: Place | null | undefined): JourneyData | null {
+  const points: Place[] = [from, to].filter((p): p is Place => Boolean(p));
   if (!points.length) return null;
   const lats = points.map((p) => p.lat);
   const lons = points.map((p) => p.lon);
@@ -185,7 +208,7 @@ function buildJourneyMap(from, to) {
         [left, bottom],
       ],
     ],
-  };
+  } as unknown as GeoPermissibleObjects;
   const proj = geoEqualEarth().fitExtent(
     [
       [8, 8],
@@ -194,7 +217,9 @@ function buildJourneyMap(from, to) {
     frame,
   );
   const pg = geoPath(proj);
-  const countryPaths = land.features.map((f) => pg(f)).filter(Boolean);
+  const countryPaths: string[] = land.features
+    .map((f: unknown) => pg(f as GeoPermissibleObjects))
+    .filter((d: string | null): d is string => Boolean(d));
   const graticule = pg(geoGraticule10());
   const fromPoint = from ? proj([from.lon, from.lat]) : null;
   const toPoint = to ? proj([to.lon, to.lat]) : null;
@@ -202,12 +227,12 @@ function buildJourneyMap(from, to) {
   if (from && to && from.id !== to.id) {
     const interp = geoInterpolate([from.lon, from.lat], [to.lon, to.lat]);
     const coords = Array.from({ length: 32 }, (_, i) => interp(i / 31));
-    arc = pg({ type: 'LineString', coordinates: coords }) || '';
+    arc = pg({ type: 'LineString', coordinates: coords } as unknown as GeoPermissibleObjects) || '';
   }
-  return { fromPoint, toPoint, arc, countryPaths, graticule, same: from && to && from.id === to.id };
+  return { fromPoint, toPoint, arc, countryPaths, graticule, same: Boolean(from && to && from.id === to.id) };
 }
 
-function JourneyMap({ from, to, distance, same }) {
+function JourneyMap({ from, to, distance, same }: { from: Place | null; to: Place | null; distance: number | null; same: boolean }) {
   const data = useMemo(() => buildJourneyMap(from, to), [from, to]);
   if (!data) return null;
   return (
@@ -224,7 +249,7 @@ function JourneyMap({ from, to, distance, same }) {
         </defs>
         <g clipPath="url(#journey-clip)">
           <rect x="1" y="1" width="318" height="172" fill="url(#journey-ocean)" />
-          <path d={data.graticule} fill="none" stroke="var(--gold)" strokeOpacity=".08" strokeWidth=".5" />
+          <path d={data.graticule ?? undefined} fill="none" stroke="var(--gold)" strokeOpacity=".08" strokeWidth=".5" />
           {data.countryPaths.map((d, i) => (
             <path key={i} d={d} fill={i % 2 ? 'var(--journey-land-a)' : 'var(--journey-land-b)'} stroke="var(--journey-coast)" strokeOpacity=".3" strokeWidth=".55" />
           ))}
@@ -277,7 +302,7 @@ function JourneyMap({ from, to, distance, same }) {
 
 /* ---------- Small person link ---------- */
 
-function PersonLink({ person, relation, onPick, selectedId }) {
+function PersonLink({ person, relation, onPick, selectedId }: { person: Person; relation: string; onPick: (id: number) => void; selectedId: number }) {
   const b = branchOf(person);
   return (
     <li>
@@ -298,6 +323,22 @@ function PersonLink({ person, relation, onPick, selectedId }) {
 
 /* ---------- Profile panel ---------- */
 
+export interface ProfilePanelProps {
+  person: Person;
+  editable?: boolean;
+  onEdit: () => void;
+  onClose: () => void;
+  onSelectRelated: (id: number) => void;
+  onLocateConstellation: () => void;
+  onLocateAtlas: (placeId: string, mode?: 'births' | 'deaths') => void;
+  onLocateTimeline: () => void;
+  onReadStory: (story: Story) => void;
+}
+
+type Lifespan =
+  | { drawable: false; message: string }
+  | { drawable: true; contextStart: number; contextEnd: number; left: number; width: number; hasEnd: boolean; years: number | null; living: boolean };
+
 export default function ProfilePanel({
   person,
   editable = false,
@@ -308,11 +349,11 @@ export default function ProfilePanel({
   onLocateAtlas,
   onLocateTimeline,
   onReadStory,
-}) {
-  const panelRef = useRef(null);
-  const closeRef = useRef(null);
-  const scrollRef = useRef(null);
-  const previousFocus = useRef(null);
+}: ProfilePanelProps) {
+  const panelRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const previousFocus = useRef<Element | null>(null);
   const [showAllFamily, setShowAllFamily] = useState(false);
 
   useEffect(() => {
@@ -321,7 +362,7 @@ export default function ProfilePanel({
     return () => {
       window.clearTimeout(t);
       const prev = previousFocus.current;
-      if (prev && typeof prev.focus === 'function' && document.contains(prev)) {
+      if (prev instanceof HTMLElement && document.contains(prev)) {
         window.setTimeout(() => prev.focus({ preventScroll: true }), 0);
       }
     };
@@ -336,10 +377,10 @@ export default function ProfilePanel({
   const parentRows = useMemo(() => (person ? parentsOf(person.id) : []), [person]);
   const childRows = useMemo(() => (person ? childrenOf(person.id) : []), [person]);
   const siblingRows = useMemo(() => (person ? siblingsOf(person.id) : []), [person]);
-  const storyRows = person ? storiesByPerson.get(person.id) || [] : [];
+  const storyRows: Story[] = person ? storiesByPerson.get(person.id) || [] : [];
   const spouseRows = useMemo(() => {
     if (!person) return [];
-    const rows = [];
+    const rows: (Marriage & { person: Person })[] = [];
     for (const entry of person.marriages || []) {
       const spouse = people[entry.personId];
       if (spouse) rows.push({ ...entry, person: spouse });
@@ -347,11 +388,11 @@ export default function ProfilePanel({
     return rows;
   }, [person]);
 
-  const from = person?.bplace ? placeById.get(person.bplace) : null;
-  const to = person?.dplace ? placeById.get(person.dplace) : null;
+  const from = person?.bplace ? placeById.get(person.bplace) ?? null : null;
+  const to = person?.dplace ? placeById.get(person.dplace) ?? null : null;
   const distance = from && to ? distanceKm(from, to) : null;
 
-  const lifespan = useMemo(() => {
+  const lifespan = useMemo<Lifespan | null>(() => {
     if (!person) return null;
     if (!person.by) return { drawable: false, message: 'No birth year is recorded, so no lifespan bar can be drawn.' };
     const endYear = person.dy || (person.living ? PRESENT : null);
@@ -394,27 +435,29 @@ export default function ProfilePanel({
   const b = branchOf(person);
   const connected = isConnected(person);
   const recordNo = String(person.id + 1).padStart(4, '0');
-  const ged = person.ged && typeof person.ged === 'object' ? person.ged : null;
-  const sexLabel = ged?.sex ? ({ M: 'Male', F: 'Female' }[ged.sex] || ged.sex) : '';
-  const gedDetails = ged
-    ? [
-        ['Given name', ged.given],
-        ['Prefix', ged.prefix],
-        ['Suffix', ged.suffix],
-        ['Known as', ged.nickname],
-        ['Also recorded as', ged.marriedName],
-        ['Sex', sexLabel],
-      ].filter(([, value]) => value)
-    : [];
+  const ged: GedRecord | null = person.ged && typeof person.ged === 'object' ? person.ged : null;
+  const sexNames: Record<string, string> = { M: 'Male', F: 'Female' };
+  const sexLabel = ged?.sex ? sexNames[ged.sex] || ged.sex : '';
+  const gedRows: [string, string | undefined][] = [
+    ['Given name', ged?.given],
+    ['Prefix', ged?.prefix],
+    ['Suffix', ged?.suffix],
+    ['Known as', ged?.nickname],
+    ['Also recorded as', ged?.marriedName],
+    ['Sex', sexLabel],
+  ];
+  const gedDetails: [string, string | undefined][] = ged ? gedRows.filter(([, value]) => Boolean(value)) : [];
+  const birthPlaceId = person.bplace;
+  const deathPlaceId = person.dplace;
 
-  const handleKeyDown = (e) => {
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
       onClose();
       return;
     }
     if (e.key !== 'Tab') return;
-    const focusables = panelRef.current?.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])');
+    const focusables = panelRef.current?.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])');
     if (!focusables || !focusables.length) return;
     const list = [...focusables].filter((el) => !el.hasAttribute('disabled') && el.offsetParent !== null);
     if (!list.length) return;
@@ -439,7 +482,7 @@ export default function ProfilePanel({
         ref={panelRef}
         onKeyDown={handleKeyDown}
         tabIndex={-1}
-        style={{ '--profile-accent': b.colour }}
+        style={{ '--profile-accent': b.colour } as CSSProperties}
       >
         <header className="profile-chrome">
           <div className="profile-chrome__left">
@@ -527,7 +570,7 @@ export default function ProfilePanel({
                 </div>
               </>
             ) : (
-              <p className="profile-time__empty">{lifespan?.message}</p>
+              <p className="profile-time__empty">{lifespan ? (lifespan.drawable ? '' : lifespan.message) : ''}</p>
             )}
             <p className="profile-time__context">
               {contemporaries != null ? (
@@ -546,7 +589,7 @@ export default function ProfilePanel({
               <h3>Documented family</h3>
               <span>Only recorded links are drawn</span>
             </header>
-            <RelConstellation person={person} relatives={relatives} onPick={onSelectRelated} />
+            <RelConstellation person={person} relatives={relatives as Relatives} onPick={onSelectRelated} />
             <div className="rel-summary">
               <span>
                 <strong>{parentRows.length}</strong> parents
@@ -765,14 +808,14 @@ export default function ProfilePanel({
             <Icon name="constellation" size={16} />
             <span>Locate in constellation</span>
           </button>
-          {person.bplace ? (
-            <button type="button" className="cta cta--ghost cta--small" onClick={() => onLocateAtlas(person.bplace, 'births')}>
+          {birthPlaceId ? (
+            <button type="button" className="cta cta--ghost cta--small" onClick={() => onLocateAtlas(birthPlaceId, 'births')}>
               <Icon name="atlas" size={15} />
               <span>Birth place on atlas</span>
             </button>
           ) : null}
-          {person.dplace ? (
-            <button type="button" className="cta cta--ghost cta--small" onClick={() => onLocateAtlas(person.dplace, 'deaths')}>
+          {deathPlaceId ? (
+            <button type="button" className="cta cta--ghost cta--small" onClick={() => onLocateAtlas(deathPlaceId, 'deaths')}>
               <Icon name="pin" size={15} />
               <span>Death place on atlas</span>
             </button>

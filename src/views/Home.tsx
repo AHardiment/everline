@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Icon from '../components/Icons.jsx';
-import SiteFooter from '../components/SiteFooter.jsx';
-import { BranchDot, CTA, SectionMark } from '../components/Ornaments.jsx';
-import { createConstellation } from '../lib/constellationEngine.js';
-import { useReducedMotion } from '../lib/hooks.js';
-import { YEAR_MAX, YEAR_MIN, branchOf, initials, isConnected, lifespanLabel, meta, num, people, stories } from '../lib/archive.js';
+import Icon from '../components/Icons';
+import SiteFooter from '../components/SiteFooter';
+import { BranchDot, CTA, SectionMark } from '../components/Ornaments';
+import { createConstellation } from '../lib/constellationEngine';
+import { useReducedMotion } from '../lib/hooks';
+import { YEAR_MAX, YEAR_MIN, branchOf, initials, isConnected, lifespanLabel, meta, num, people, stories } from '../lib/archive';
+import type { Person } from '../lib/types';
 
 // Re-render the hero sky when display settings change (the engine reads the theme and accent itself).
 function useThemeVersion() {
@@ -89,6 +90,20 @@ function ConstellationGlyph() {
   );
 }
 
+// [x, y, colour, radius] for each settlement dot on the atlas lens glyph.
+const atlasNodes: [number, number, string, number][] = [
+  [164, 110, 'var(--gold)', 4.2],
+  [232, 96, 'var(--copper)', 5.2],
+  [320, 86, 'var(--blue)', 4],
+  [346, 120, 'var(--blue)', 2.8],
+  [77, 95, 'var(--teal)', 3.6],
+  [62, 150, 'var(--copper)', 2.5],
+  [287, 197, 'var(--gold)', 3.8],
+  [360, 184, 'var(--teal)', 2.7],
+  [138, 162, 'var(--copper)', 3.3],
+  [250, 171, 'var(--archive)', 2.6],
+];
+
 function AtlasGlyph() {
   return (
     <svg viewBox="0 0 420 260" className="lens-glyph" aria-hidden="true">
@@ -126,18 +141,7 @@ function AtlasGlyph() {
         <circle cx="204" cy="163" r="17" fill="var(--gold)" opacity=".12" />
         <circle cx="204" cy="163" r="6" fill="var(--gold-2)" />
         <circle cx="204" cy="163" r="2.4" fill="var(--bg)" />
-        {[
-          [164, 110, 'var(--gold)', 4.2],
-          [232, 96, 'var(--copper)', 5.2],
-          [320, 86, 'var(--blue)', 4],
-          [346, 120, 'var(--blue)', 2.8],
-          [77, 95, 'var(--teal)', 3.6],
-          [62, 150, 'var(--copper)', 2.5],
-          [287, 197, 'var(--gold)', 3.8],
-          [360, 184, 'var(--teal)', 2.7],
-          [138, 162, 'var(--copper)', 3.3],
-          [250, 171, 'var(--archive)', 2.6],
-        ].map(([cx, cy, fill, r], i) => (
+        {atlasNodes.map(([cx, cy, fill, r], i) => (
           <g key={i}>
             <circle cx={cx} cy={cy} r={r * 2.2} fill={fill} opacity=".1" />
             <circle cx={cx} cy={cy} r={r} fill={fill} />
@@ -261,16 +265,23 @@ const LENSES = [
   },
 ];
 
-export default function Home({ onSearch, onOpenStories }) {
-  const skyRef = useRef(null);
+export interface HomeProps {
+  onSearch: () => void;
+  onOpenStories: (personId?: number | null) => void;
+}
+
+export default function Home({ onSearch, onOpenStories }: HomeProps) {
+  const skyRef = useRef<HTMLDivElement | null>(null);
   const prefersReduced = useReducedMotion();
   const settingReduced = useMotionSetting();
   const reducedMotion = prefersReduced || settingReduced;
   const themeVersion = useThemeVersion();
 
   useEffect(() => {
+    const container = skyRef.current;
+    if (!container) return undefined;
     const engine = createConstellation({
-      container: skyRef.current,
+      container,
       reducedMotion,
       ambient: true,
       onPick: null,
@@ -288,15 +299,17 @@ export default function Home({ onSearch, onOpenStories }) {
   }, []);
 
   const featureStory = stories[4] || stories[0];
-  const featurePerson = featureStory?.personId != null ? people[featureStory.personId] : null;
+  const featurePerson: Person | null = featureStory?.personId != null ? people[featureStory.personId] ?? null : null;
   const imported = Boolean(meta.imported);
   const totalPeople = meta.totalPeople;
+  const mappedPlaces = meta.mappedPlaces ?? 0;
+  const recordedParentCount = meta.peopleWithRecordedParent ?? 0;
   // Written stories only exist in the built-in archive; uploaded trees show
   // the other views without an empty Stories lens.
   const lenses = stories.length ? LENSES : LENSES.filter((l) => l.id !== 'stories');
   const lensWord = ['Zero', 'One', 'Two', 'Three', 'Four'][lenses.length];
 
-  const copyForLens = (id) => {
+  const copyForLens = (id: string): string => {
     if (id === 'constellation') {
       return `${num(totalPeople)} individual ${totalPeople === 1 ? 'life' : 'lives'} suspended in three dimensions. Follow the ${num(meta.parentLinks)} recorded ${meta.parentLinks === 1 ? 'parent link' : 'parent links'}, or turn the sky to explore every life.`;
     }
@@ -399,13 +412,13 @@ export default function Home({ onSearch, onOpenStories }) {
         </div>
         <div className="home-idea__body">
           <p>
-            The archive holds {num(meta.totalPeople)} {totalPeople === 1 ? 'person' : 'people'} and {num(meta.mappedPlaces)} mapped{' '}
-            {meta.mappedPlaces === 1 ? 'place' : 'places'}
+            The archive holds {num(meta.totalPeople)} {totalPeople === 1 ? 'person' : 'people'} and {num(mappedPlaces)} mapped{' '}
+            {mappedPlaces === 1 ? 'place' : 'places'}
             {stories.length ? ` and ${num(stories.length)} written ${stories.length === 1 ? 'story' : 'stories'}` : ''}. Behind every point is a name, a place, a
             date, a relation, a gap.
           </p>
           <p>
-            Only {num(meta.peopleWithRecordedParent)} people have an explicitly recorded parent. That leaves a documented network of {num(stats.linked)} lives
+            Only {num(recordedParentCount)} people have an explicitly recorded parent. That leaves a documented network of {num(stats.linked)} lives
             and a wider archive of {num(meta.widerArchive)} whose connections are not yet known. We do not guess. We leave those stars unjoined, and make
             them a pleasure to explore.
           </p>
@@ -419,7 +432,7 @@ export default function Home({ onSearch, onOpenStories }) {
               <span>in the wider archive</span>
             </div>
             <div>
-              <strong>{num(meta.mappedPlaces)}</strong>
+              <strong>{num(mappedPlaces)}</strong>
               <span>mapped places at town level</span>
             </div>
           </div>

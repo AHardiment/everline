@@ -141,7 +141,17 @@ const PATHS = {
   ),
 };
 
-export default function Icon({ name, size = 18, stroke = 1.6, className = '', title }) {
+export type IconName = keyof typeof PATHS;
+
+export interface IconProps {
+  name: IconName;
+  size?: number;
+  stroke?: number;
+  className?: string;
+  title?: string;
+}
+
+export default function Icon({ name, size = 18, stroke = 1.6, className = '', title }: IconProps) {
   return (
     <svg
       className={`icon ${className}`}

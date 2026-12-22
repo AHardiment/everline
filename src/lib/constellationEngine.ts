@@ -12,19 +12,142 @@ import {
   connectionCount,
   YEAR_MIN,
   YEAR_MAX,
-} from './archive.js';
+} from './archive';
+import type { Branch, Edge, Person } from './types';
 
 const FOV = 38;
 const MID_YEAR = (YEAR_MIN + YEAR_MAX) / 2;
 const X_SPAN = 120;
-const xForYear = (year) => ((year - MID_YEAR) / (YEAR_MAX - YEAR_MIN)) * X_SPAN;
+const xForYear = (year: number): number => ((year - MID_YEAR) / (YEAR_MAX - YEAR_MIN)) * X_SPAN;
 const TAU = Math.PI * 2;
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3);
 
-function seededRandom(seed) {
+/** A star under the pointer, in viewport pixels. */
+export interface ConstellationPick {
+  id: number;
+  x: number;
+  y: number;
+}
+
+export interface ConstellationOptions {
+  container: HTMLElement;
+  /** Called when a star is clicked. */
+  onPick?: ((id: number) => void) | null;
+  /** Called when the hovered star changes, with viewport coordinates. */
+  onHover?: ((pick: ConstellationPick | null) => void) | null;
+  reducedMotion?: boolean;
+  ambient?: boolean;
+  theme?: string;
+}
+
+export interface ConstellationState {
+  branch: string;
+  era: string;
+  year: number | null;
+  selectedId: number | null;
+}
+
+export interface ConstellationDebug {
+  render: { frame: number; calls: number; triangles: number; points: number; lines: number };
+  targetAlpha: number[];
+  liveAlpha: number[];
+  liveSize: number[];
+  currentSize: number[];
+  uReveal: number;
+  uScale: number;
+  cameraDistance: number;
+  pointsVisible: boolean;
+  appearanceDirty: boolean;
+  drawRange: THREE.BufferGeometry['drawRange'];
+  programs: number | undefined;
+}
+
+/** The handle returned by createConstellation(). */
+export interface ConstellationEngine {
+  update(nextState: Partial<ConstellationState>): void;
+  focusPerson(id: number): void;
+  overview(instant?: boolean): void;
+  getState(): ConstellationState;
+  isUserInteracting(): boolean;
+  debug(): ConstellationDebug;
+  dispose(): void;
+}
+
+interface Nebula {
+  pos: [number, number, number];
+  scale: number;
+  color: number;
+  opacity: number;
+}
+
+interface LabelPalette {
+  sub: string;
+  shadow: string;
+  shadowBlur: number;
+  subBlur: number;
+}
+
+interface Palette {
+  nebulas: Nebula[];
+  nebulaBlend: THREE.Blending;
+  stars: string[];
+  starSizeBase: number;
+  starSizeVar: number;
+  starAlphaBase: number;
+  starAlphaVar: number;
+  coreColor: [number, number, number];
+  coreStrength: number;
+  pointBlend: THREE.Blending;
+  ringColour: string;
+  ringOpacity: (century: number) => number;
+  ringBlend: THREE.Blending;
+  label: string;
+  labelOpacity: number;
+  labelPalette: LabelPalette;
+  branchLerp: number;
+  edgeColour: string;
+  edgeOpacity: number;
+  edgeBlend: THREE.Blending;
+  highlightColour: string;
+  highlightBlend: THREE.Blending;
+  ringStroke: string;
+}
+
+interface Flight {
+  start: number;
+  duration: number;
+  fromTarget: THREE.Vector3;
+  toTarget: THREE.Vector3;
+  fromPos: THREE.Vector3;
+  toPos: THREE.Vector3;
+}
+
+interface PointerDown {
+  x: number;
+  y: number;
+  t: number;
+  id: number;
+}
+
+interface OverviewSettings {
+  target: THREE.Vector3;
+  position: THREE.Vector3;
+  distance: number;
+}
+
+interface HoverHit {
+  id: number;
+  sx: number;
+  sy: number;
+}
+
+/** Position in the 3D field. Uploaded trees always carry one; fall back to the origin. */
+const posOf = (p: Person): [number, number, number] => p.pos || [0, 0, 0];
+
+function seededRandom(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a |= 0;
@@ -75,11 +198,17 @@ const FRAG = /* glsl */ `
   }
 `;
 
-function makeGlowTexture() {
+function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('The 2D canvas is not available.');
+  return ctx;
+}
+
+function makeGlowTexture(): THREE.CanvasTexture {
   const size = 256;
   const c = document.createElement('canvas');
   c.width = c.height = size;
-  const ctx = c.getContext('2d');
+  const ctx = context2d(c);
   const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   g.addColorStop(0, 'rgba(255,255,255,0.85)');
   g.addColorStop(0.22, 'rgba(255,255,255,0.28)');
@@ -90,10 +219,10 @@ function makeGlowTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-function makeRingTexture(colour = '#ffdfa8') {
+function makeRingTexture(colour = '#ffdfa8'): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
-  const ctx = c.getContext('2d');
+  const ctx = context2d(c);
   ctx.clearRect(0, 0, 128, 128);
   ctx.strokeStyle = colour;
   ctx.globalAlpha = 0.95;
@@ -110,12 +239,18 @@ function makeRingTexture(colour = '#ffdfa8') {
   return new THREE.CanvasTexture(c);
 }
 
-function makeLabelSprite(text, subtext, colour, opacity = 0.86, palette = {}) {
+function makeLabelSprite(
+  text: string,
+  subtext: string,
+  colour: string,
+  opacity = 0.86,
+  palette: Partial<LabelPalette> = {},
+): THREE.Sprite {
   const { sub = 'rgba(214, 206, 191, 0.72)', shadow = 'rgba(0,0,0,0.65)', shadowBlur = 12, subBlur = 6 } = palette;
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 160;
-  const ctx = c.getContext('2d');
+  const ctx = context2d(c);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.shadowColor = shadow;
@@ -138,14 +273,26 @@ function makeLabelSprite(text, subtext, colour, opacity = 0.86, palette = {}) {
   return sprite;
 }
 
-export function createConstellation({ container, onPick, onHover, reducedMotion = false, ambient = false, theme }) {
-  let renderer;
+function createRenderer(): THREE.WebGLRenderer | null {
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    return renderer.getContext() ? renderer : null;
   } catch {
     return null;
   }
-  if (!renderer || !renderer.getContext()) return null;
+}
+
+export function createConstellation({
+  container,
+  onPick,
+  onHover,
+  reducedMotion = false,
+  ambient = false,
+  theme,
+}: ConstellationOptions): ConstellationEngine | null {
+  const created = createRenderer();
+  if (!created) return null;
+  const renderer = created;
 
   const pixelRatio = Math.min(2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(pixelRatio);
@@ -163,16 +310,16 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   const activeTheme = theme || docEl?.dataset.theme || 'dark';
   const LIGHT = activeTheme === 'light';
   const accentId = docEl?.dataset.accent || 'gold';
-  const readVar = (name, fallback) => {
+  const readVar = (name: string, fallback: string): string => {
     try {
-      return getComputedStyle(docEl).getPropertyValue(name).trim() || fallback;
+      return (docEl ? getComputedStyle(docEl).getPropertyValue(name).trim() : '') || fallback;
     } catch {
       return fallback;
     }
   };
   const goldCss = readVar('--gold', LIGHT ? '#9a6a1e' : '#e8b56a');
   const highlightCss = readVar('--highlight', LIGHT ? '#7e5112' : '#ffe2ac');
-  const pal = LIGHT
+  const pal: Palette = LIGHT
     ? {
         nebulas: [
           { pos: [-78, -26, -150], scale: 235, color: 0x9aa4dc, opacity: 0.16 },
@@ -327,7 +474,7 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
 
   /* ---------- Century rings and labels (visible in the wide view) ---------- */
   const ringsGroup = new THREE.Group();
-  const centuryCounts = new Map();
+  const centuryCounts = new Map<number, number>();
   for (const p of people) {
     if (!p.by) continue;
     const c = Math.floor(p.by / 100) * 100;
@@ -335,7 +482,7 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   }
   for (const [century, count] of [...centuryCounts.entries()].sort((a, b) => a[0] - b[0])) {
     const cx = xForYear(century + 50);
-    const pts = [];
+    const pts: number[] = [];
     for (let i = 0; i < 72; i++) {
       const a = (i / 72) * TAU;
       pts.push(cx, Math.sin(a) * 11.5, Math.cos(a) * 11.5);
@@ -372,17 +519,18 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   const currentAlpha = new Float32Array(count);
   const targetSize = new Float32Array(count);
   const currentSize = new Float32Array(count);
-  const branchColours = {};
-  for (const b of Object.values(branchById)) branchColours[b.id] = new THREE.Color(b.colour);
+  const branchColours: Record<string, THREE.Color> = {};
+  for (const b of Object.values(branchById) as Branch[]) branchColours[b.id] = new THREE.Color(b.colour);
   const inkLerp = new THREE.Color('#333849');
   const connectedLookup = new Uint8Array(count);
   const directLookup = new Uint8Array(count);
 
   for (const p of people) {
     const i = p.id;
-    positions[i * 3] = p.pos[0];
-    positions[i * 3 + 1] = p.pos[1];
-    positions[i * 3 + 2] = p.pos[2];
+    const [px, py, pz] = posOf(p);
+    positions[i * 3] = px;
+    positions[i * 3 + 1] = py;
+    positions[i * 3 + 2] = pz;
     const c = (branchColours[p.branch] || branchColours.archive).clone();
     if (pal.branchLerp > 0) c.lerp(inkLerp, pal.branchLerp);
     c.convertLinearToSRGB();
@@ -434,11 +582,12 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   const edgePositions = new Float32Array(allEdges.length * 6);
   const edgeColours = new Float32Array(allEdges.length * 6);
   const edgeWarm = new THREE.Color(pal.edgeColour);
-  allEdges.forEach((edge, i) => {
+  allEdges.forEach((edge: Edge, i: number) => {
     const a = peopleById.get(edge.s);
     const b = peopleById.get(edge.t);
-    edgePositions.set(a.pos, i * 6);
-    edgePositions.set(b.pos, i * 6 + 3);
+    if (!a || !b) return;
+    edgePositions.set(posOf(a), i * 6);
+    edgePositions.set(posOf(b), i * 6 + 3);
   });
   const edgeGeo = new THREE.BufferGeometry();
   edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePositions, 3));
@@ -487,13 +636,13 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   scene.add(ring);
 
   /* ---------- State and appearance ---------- */
-  let state = { branch: 'all', era: 'all', year: null, selectedId: null };
-  let focusRelatives = null;
+  let state: ConstellationState = { branch: 'all', era: 'all', year: null, selectedId: null };
+  let focusRelatives: ReturnType<typeof relativesOf> | null = null;
   let appearanceDirty = true;
-  let started = performance.now();
-  let flight = null;
-  let hoveredId = null;
-  let pointerDown = null;
+  const started = performance.now();
+  let flight: Flight | null = null;
+  let hoveredId: number | null = null;
+  let pointerDown: PointerDown | null = null;
   let userInteracted = false;
   let disposed = false;
   let rafId = 0;
@@ -501,9 +650,9 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   const pointer = { x: 0, y: 0, inside: false };
   const projectVec = new THREE.Vector3();
 
-  const isFiltering = () => state.branch !== 'all' || state.year != null || (state.era && state.era !== 'all');
+  const isFiltering = (): boolean => state.branch !== 'all' || state.year != null || (state.era !== '' && state.era !== 'all');
 
-  function matchesFilter(p) {
+  function matchesFilter(p: Person): boolean {
     if (state.branch !== 'all' && p.branch !== state.branch) return false;
     if (state.year != null) return aliveInYear(p, state.year);
     if (state.era && state.era !== 'all') return aliveInEra(p, state.era);
@@ -555,7 +704,7 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
       const pb = peopleById.get(edge.t);
       let active = 1;
       if (selectedId != null) active = 0;
-      else if (filtering) active = matchesFilter(pa) && matchesFilter(pb) ? 1 : 0.08;
+      else if (filtering) active = pa && pb && matchesFilter(pa) && matchesFilter(pb) ? 1 : 0.08;
       // Parent-child edges carry the same warm thread, with a slight dim for archive-only links.
       const g = active * 0.95;
       for (let v = 0; v < 2; v++) {
@@ -577,12 +726,14 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
         const a = peopleById.get(edge.s);
         const b = peopleById.get(edge.t);
         if (!a || !b) continue;
-        highlightPositions[highlightFloats++] = a.pos[0];
-        highlightPositions[highlightFloats++] = a.pos[1];
-        highlightPositions[highlightFloats++] = a.pos[2];
-        highlightPositions[highlightFloats++] = b.pos[0];
-        highlightPositions[highlightFloats++] = b.pos[1];
-        highlightPositions[highlightFloats++] = b.pos[2];
+        const pa = posOf(a);
+        const pb = posOf(b);
+        highlightPositions[highlightFloats++] = pa[0];
+        highlightPositions[highlightFloats++] = pa[1];
+        highlightPositions[highlightFloats++] = pa[2];
+        highlightPositions[highlightFloats++] = pb[0];
+        highlightPositions[highlightFloats++] = pb[1];
+        highlightPositions[highlightFloats++] = pb[2];
       }
     }
     highlightGeo.attributes.position.needsUpdate = true;
@@ -592,7 +743,8 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
     if (selectedId != null) {
       const p = peopleById.get(selectedId);
       if (p) {
-        ring.position.set(p.pos[0], p.pos[1], p.pos[2]);
+        const [x, y, z] = posOf(p);
+        ring.position.set(x, y, z);
         ring.visible = true;
       }
     } else {
@@ -601,7 +753,7 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
     appearanceDirty = true;
   }
 
-  function update(nextState) {
+  function update(nextState: Partial<ConstellationState>): void {
     const selectionChanged = nextState.selectedId !== state.selectedId;
     state = { ...state, ...nextState };
     if (selectionChanged) {
@@ -611,7 +763,7 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   }
 
   /* ---------- Camera ---------- */
-  function overviewSettings() {
+  function overviewSettings(): OverviewSettings {
     const aspect = width / height;
     const mobile = aspect < 0.82;
     // Small uploaded trees sit close together in world space. Frame their own
@@ -661,7 +813,7 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
     controls.update();
   }
 
-  function flyTo(position, distance, duration = 1150) {
+  function flyTo(position: readonly number[], distance: number, duration = 1150): void {
     const target = new THREE.Vector3(position[0], position[1], position[2]);
     const currentDir = camera.position.clone().sub(controls.target);
     if (currentDir.lengthSq() < 0.01) currentDir.set(0.08, 0.24, 1);
@@ -682,16 +834,16 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
     controls.enabled = false;
   }
 
-  function focusPerson(id) {
+  function focusPerson(id: number): void {
     const p = peopleById.get(id);
     if (!p || ambient) return;
     controls.autoRotate = false;
     const aspect = width / height;
     const distance = aspect < 0.82 ? 37 : clamp(27 + Math.min(12, (p.pos ? Math.hypot(p.pos[1], p.pos[2]) : 0) * 0.18), 25, 44);
-    flyTo(p.pos, distance, 1200);
+    flyTo(posOf(p), distance, 1200);
   }
 
-  function overview(instant = false) {
+  function overview(instant = false): void {
     if (ambient) return;
     controls.autoRotate = false;
     if (instant) {
@@ -705,11 +857,12 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   }
 
   /* ---------- Picking ---------- */
-  function pickAt(x, y, threshold = 14) {
-    let best = null;
+  function pickAt(x: number, y: number, threshold = 14): HoverHit | null {
+    let best: HoverHit | null = null;
     let bestScore = Infinity;
     for (const p of people) {
-      projectVec.set(p.pos[0], p.pos[1], p.pos[2]).project(camera);
+      const [px, py, pz] = posOf(p);
+      projectVec.set(px, py, pz).project(camera);
       if (projectVec.z < -1 || projectVec.z > 1) continue;
       const sx = (projectVec.x * 0.5 + 0.5) * width;
       const sy = (-projectVec.y * 0.5 + 0.5) * height;
@@ -732,27 +885,27 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
     return best;
   }
 
-  function emitHover(hit) {
+  function emitHover(hit: HoverHit | null): void {
     const id = hit ? hit.id : null;
     if (id === hoveredId) return;
     hoveredId = id;
     renderer.domElement.style.cursor = id != null ? 'pointer' : 'grab';
-    if (onHover) onHover(hit ? { id, x: clamp(hit.sx, 140, Math.max(141, width - 140)), y: hit.sy } : null);
+    if (onHover) onHover(hit ? { id: hit.id, x: clamp(hit.sx, 140, Math.max(141, width - 140)), y: hit.sy } : null);
   }
 
-  function localPoint(e) {
+  function localPoint(e: PointerEvent): { x: number; y: number } {
     const rect = renderer.domElement.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
-  const onPointerDown = (e) => {
+  const onPointerDown = (e: PointerEvent): void => {
     if (ambient) return;
     const pt = localPoint(e);
     pointerDown = { x: pt.x, y: pt.y, t: performance.now(), id: e.pointerId };
     userInteracted = true;
     controls.autoRotate = false;
   };
-  const onPointerMove = (e) => {
+  const onPointerMove = (e: PointerEvent): void => {
     if (ambient) return;
     const pt = localPoint(e);
     pointer.x = pt.x;
@@ -764,7 +917,7 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
     }
     emitHover(pickAt(pt.x, pt.y, 14));
   };
-  const onPointerUp = (e) => {
+  const onPointerUp = (e: PointerEvent): void => {
     if (ambient) return;
     const pt = localPoint(e);
     const down = pointerDown;
@@ -779,15 +932,15 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
       if (e.pointerType === 'touch') emitHover(null);
     }
   };
-  const onPointerLeave = () => {
+  const onPointerLeave = (): void => {
     pointer.inside = false;
     if (!ambient) emitHover(null);
   };
-  const onWheel = () => {
+  const onWheel = (): void => {
     userInteracted = true;
     controls.autoRotate = false;
   };
-  const onControlsStart = () => {
+  const onControlsStart = (): void => {
     userInteracted = true;
     controls.autoRotate = false;
   };
@@ -803,8 +956,8 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   }
 
   /* ---------- Resize ---------- */
-  let resizeObserver;
-  function resize() {
+  let resizeObserver: ResizeObserver | undefined;
+  function resize(): void {
     const rect = container.getBoundingClientRect();
     const nw = Math.max(1, Math.round(rect.width));
     const nh = Math.max(1, Math.round(rect.height));
@@ -845,7 +998,7 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   }
 
   /* ---------- Render loop ---------- */
-  function animate(now) {
+  function animate(now: number): void {
     if (disposed) return;
     rafId = requestAnimationFrame(animate);
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
@@ -925,7 +1078,8 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
     }
     if (ringsGroup.visible) {
       for (const child of ringsGroup.children) {
-        if (child.isSprite) child.material.opacity = 0.82;
+        const sprite = child as THREE.Sprite;
+        if (sprite.isSprite) sprite.material.opacity = 0.82;
       }
     }
 
@@ -936,13 +1090,13 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
   computeTargets();
   rafId = requestAnimationFrame(animate);
 
-  const api = {
+  const api: ConstellationEngine = {
     update,
     focusPerson,
     overview,
     getState: () => state,
     isUserInteracting: () => userInteracted,
-    debug() {
+    debug(): ConstellationDebug {
       return {
         render: { ...renderer.info.render },
         targetAlpha: Array.from(targetAlpha.slice(0, 8)),
@@ -974,11 +1128,13 @@ export function createConstellation({ container, onPick, onHover, reducedMotion 
       }
       controls.dispose();
       scene.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const renderable = obj as THREE.Mesh;
+        if (renderable.geometry) renderable.geometry.dispose();
+        if (renderable.material) {
+          const mats = Array.isArray(renderable.material) ? renderable.material : [renderable.material];
           for (const mat of mats) {
-            if (mat.map) mat.map.dispose();
+            const textured = mat as THREE.Material & { map?: THREE.Texture | null };
+            if (textured.map) textured.map.dispose();
             mat.dispose();
           }
         }

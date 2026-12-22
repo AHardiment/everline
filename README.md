@@ -81,7 +81,8 @@ Open **http://127.0.0.1:5173/**.
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Start the web app in development on `127.0.0.1:5173` |
-| `npm run build` | Build the production bundle into `dist/` |
+| `npm run typecheck` | Check all TypeScript in `src/` with `tsc --noEmit` |
+| `npm run build` | Typecheck, then build the production bundle into `dist/` |
 | `npm run preview` | Serve the production build on `127.0.0.1:4173` |
 | `npm run lint` | Check all source, Electron files and scripts with ESLint |
 | `npm run electron:dev` | Start Vite, then open the desktop window on it |
@@ -277,37 +278,49 @@ A small inline script in `index.html` applies the saved theme, accent and motion
 - **Rendering safety**: React escapes all imported text (names, notes, sources, places); no `innerHTML`, `eval` or dynamic script is used. External story links open with `rel="noopener noreferrer"`, and only `http(s)` links are opened.
 - **Local storage**: trees live in IndexedDB, settings and tree choice in `localStorage`. IndexedDB data is not encrypted; it is readable by anyone using this device profile.
 - `npm audit` reports **0 known vulnerabilities** with the current dependencies.
-- **Private family files are not committed**: every `*.csv`, `*.ged` and `*.gedcom` file is listed in `.gitignore`. The only committed CSV is `examples/example-family.csv`, a made-up sample family.
+- **Private family files are not committed**: every `*.csv`, `*.ged` and `*.gedcom` file is listed in `.gitignore`. The only committed CSV files are `examples/example-family.csv` (a made-up sample family) and `examples/family-tree-template.csv` (an empty header row).
 - **No real family data is included**: `src/data/archive.json` is generated from a fictional seed by `scripts/build-demo-data.mjs`. `src/data/land.json` holds world country outlines only.
 
 ## Design and architecture
 
-**Stack:** Vite 8, React 18, Electron 45, Three.js 0.170 with `OrbitControls`, `d3-geo`, `d3-selection`, `d3-zoom`, and locally bundled fonts through `@fontsource`. No map tiles, CDN, analytics or network requests are needed at runtime.
+**Stack:** TypeScript 6 (strict), Vite 8, React 18, Electron 45, Three.js 0.170 with `OrbitControls`, `d3-geo`, `d3-selection`, `d3-zoom`, and locally bundled fonts through `@fontsource`. No map tiles, CDN, analytics or network requests are needed at runtime.
+
+All app code in `src/` is TypeScript (`.ts` and `.tsx`). Shared data shapes — people, places, branches, stories, datasets, tree metadata, settings and GEDCOM records — live in `src/lib/types.ts`. `tsconfig.json` uses `strict: true`.
 
 ```
 index.html                  page shell, title, favicon, CSP
 public/logo.svg             app logo and emblem
 public/favicon.svg          local mark
 build/icon.png              desktop app icon (rendered from logo.svg)
+build/icon.icns             macOS app icon (with transparent margin for the macOS icon grid)
+build/icon.ico              Windows app icon
+build/installer.iss         Inno Setup script for the Windows installer
 electron/main.cjs           Electron main process, app:// bundle server, security rules
 electron/preload.cjs        empty preload (nothing exposed to the page)
 scripts/build-demo-data.mjs deterministic fictional demo dataset builder
 scripts/electron-dev.mjs    starts Vite, then opens the desktop window
+scripts/package.mjs         packages the desktop app with @electron/packager
+scripts/make-dmg.sh         builds the macOS disk image (Everline-macos.dmg)
+scripts/make-installer.ps1  builds the Windows installer (Everline-Setup.exe)
+scripts/fix-plist-imports.mjs postinstall fix so the packaging tools use the patched plist 6
+tsconfig.json               TypeScript config (strict, bundler resolution, no emit)
 docs/screenshots/           screenshots used in this README
 examples/example-family.csv      made-up sample family offered by the Example family button
 examples/family-tree-template.csv CSV header row only, offered by the Download CSV template button
 src/
   data/archive.json         generated demo dataset (~1.6 MB, includes map outlines)
   data/land.json            world country outlines (map geography only)
-  lib/archive.js            active tree hydration, indexes, search, period helpers, relatives
-  lib/csv.js                CSV parsing, matching, merging, record editing, layout, export, template
-  lib/gedcom.js             GEDCOM parsing (names, events, notes, sources, families, spouses)
-  lib/treeStore.js          IndexedDB tree storage, active tree, flash messages, built-in data
-  lib/settings.js           theme, accent and motion settings
-  lib/version.js            reads the app version and Beta flag from package.json
-  lib/constellationEngine.js  Three.js scene, shaders, picking, camera flights, dark/light palettes
-  lib/hooks.js              media query, element size and reduced-motion helpers
-  App.jsx                   shared state, routing, tree and appearance panels, flash toast
+  lib/types.ts              shared data model: Person, Place, Branch, Story, Dataset, TreeMeta, Settings, GedRecord
+  lib/archive.ts            active tree hydration, indexes, search, period helpers, relatives
+  lib/csv.ts                CSV parsing, matching, merging, record editing, layout, export, template
+  lib/gedcom.ts             GEDCOM parsing (names, events, notes, sources, families, spouses)
+  lib/treeStore.ts          IndexedDB tree storage, active tree, flash messages, built-in data
+  lib/settings.ts           theme, accent and motion settings
+  lib/version.ts            reads the app version and Beta flag from package.json
+  lib/constellationEngine.ts  Three.js scene, shaders, picking, camera flights, dark/light palettes
+  lib/hooks.ts              media query, element size and reduced-motion helpers
+  main.tsx                  boot: load the active tree, hydrate the archive, render the app
+  App.tsx                   shared state, routing, tree and appearance panels, flash toast
   components/               top bar, search overlay, profile panel, person editor, tree manager,
                             welcome dialog, settings panel, ornaments, icons
   views/                    Home, Constellation, Atlas, Timeline, People, Stories
@@ -316,7 +329,7 @@ src/
 
 ### How it works
 
-- **Dynamic trees.** `src/main.jsx` loads the active tree from IndexedDB (falling back to the built-in archive), calls `hydrateArchive(data)` so every view and index sees the active tree, then renders the app. Switching, creating or updating a tree stores the new active id and reloads the page; a session flash message explains what happened.
+- **Dynamic trees.** `src/main.tsx` loads the active tree from IndexedDB (falling back to the built-in archive), calls `hydrateArchive(data)` so every view and index sees the active tree, then renders the app. Switching, creating or updating a tree stores the new active id and reloads the page; a session flash message explains what happened.
 - **Deterministic layouts.** New trees get a spring/repulsion layout for connected trees up to about 460 lives and a seeded sampled layout for larger trees. Parent links, place counts, branch counts, eras and year spans are recomputed from the final people list. The constellation frames small trees to their own bounds.
 - **The constellation.** One WebGL `THREE.Points` draw call renders all life nodes and 1,100 background stars; parent-child links are one `LineSegments` call. Time runs along the X axis. Documented links light up; the wider archive sits in unconnected spiral arms. If WebGL is unavailable, the view explains that and points to People and Stories instead of failing silently.
 - **The atlas.** A local world map is drawn from the country outlines in `src/data/land.json` with `d3-geo` Equal Earth projection. Markers cluster at low zoom and split as you zoom in. The **Journeys** lens draws a line only where both places are recorded and states that it does not prove a journey.
@@ -342,14 +355,14 @@ This regenerates `src/data/archive.json` from `src/data/land.json`. Edit `script
 
 ## Versioning
 
-The app version lives in one place: `package.json` (`"version": "0.1.5"`, `"beta": true`). `src/lib/version.js` reads it and shows it in the Appearance dialog, the welcome dialog, the site footer and the Electron About panel.
+The app version lives in one place: `package.json` (`"version": "0.1.5"`, `"beta": true`). `src/lib/version.ts` reads it and shows it in the Appearance dialog, the welcome dialog, the site footer and the Electron About panel.
 
 ## Checks performed
 
 The build and the following checks were run against the app. They are listed so you know what was actually seen.
 
-- `npm run build` succeeds; the app is a static bundle with no external runtime dependencies.
-- `npm run lint` passes with 0 errors and 0 warnings (ESLint 10, recommended rules plus the classic React hook rules).
+- `npm run typecheck` (`tsc --noEmit`, TypeScript 6 strict) passes with 0 errors; `npm run build` runs it before Vite and succeeds. The app is a static bundle with no external runtime dependencies.
+- `npm run lint` passes with 0 errors and 0 warnings (ESLint 10, JavaScript and TypeScript recommended rules plus the classic React hook rules).
 - `npm audit` reports 0 vulnerabilities.
 - `FA_SMOKE=1 electron .` loaded the production bundle in a hidden Electron window with the root rendered, the welcome dialog visible, the logo loaded, and no console errors.
 - Screenshots in `docs/screenshots/` were captured from the production build in headless Chrome at 1440 × 900 with WebGL software rendering.
@@ -360,7 +373,7 @@ The build and the following checks were run against the app. They are listed so 
 ### Limits and not yet checked
 
 - Firefox and Safari were not tested. The page has not been tested with a screen reader; it was checked for keyboard order, labels and text alternatives.
-- The renderer controls were not clicked through in a real desktop window; the desktop check was the hidden smoke test only. There is no installer or auto-update.
+- The renderer controls were not clicked through in a real desktop window; the desktop check was the hidden smoke test only. Installers are built by the release workflow (`.dmg` and `Setup.exe`), and there is no auto-update.
 - The record editor and GEDCOM upload were verified in Node and by build, not clicked through in a browser. Check them visually if you use them.
 - The built-in dataset and world geometry load as one bundle (about 520 KB gzipped including the app chunk). The first load is a little heavy, but it keeps the map and constellation fully local.
 - Uploaded trees live in this browser profile only; they are not encrypted, synced or backed up. Layout for large uploaded trees (over about 460 connected lives) is an approximate sampled force layout. Matching year corrections for the same name require at least one matching year; a row with a different name is always a new life.

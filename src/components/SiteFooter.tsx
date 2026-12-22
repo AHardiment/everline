@@ -1,6 +1,6 @@
-import { Wordmark } from './Ornaments.jsx';
-import { YEAR_MAX, YEAR_MIN, meta, num, stories } from '../lib/archive.js';
-import { APP_STAGE, APP_VERSION } from '../lib/version.js';
+import { Wordmark } from './Ornaments';
+import { YEAR_MAX, YEAR_MIN, meta, num, stories } from '../lib/archive';
+import { APP_STAGE, APP_VERSION } from '../lib/version';
 
 export default function SiteFooter() {
   const imported = Boolean(meta.imported);

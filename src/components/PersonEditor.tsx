@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Icon from './Icons.jsx';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import Icon from './Icons';
+import type { Branch, GedFact, GedRecord, GedSource, Person, Place } from '../lib/types';
 
 /*
  * Record editor for an uploaded tree.
@@ -8,8 +10,96 @@ import Icon from './Icons.jsx';
  * notes, sources) and spouses.
  */
 
-function makeForm(person) {
-  const g = person.ged || {};
+interface MarriageForm {
+  personId: string;
+  relation: string;
+  date: string;
+  place: string;
+}
+
+interface GedForm {
+  given: string;
+  prefix: string;
+  suffix: string;
+  nickname: string;
+  marriedName: string;
+  sex: string;
+  facts: GedFact[];
+  notes: string;
+  sources: GedSource[];
+}
+
+interface PersonForm {
+  n: string;
+  bs: string;
+  rel: string;
+  group: string;
+  branch: string;
+  living: boolean;
+  direct: boolean;
+  by: string;
+  bd: string;
+  dy: string;
+  dd: string;
+  bp: string;
+  dp: string;
+  bLat: string;
+  bLon: string;
+  dLat: string;
+  dLon: string;
+  f: string;
+  mo: string;
+  marriages: MarriageForm[];
+  hasGed: boolean;
+  ged: GedForm;
+}
+
+/** The change set that App saves through updatePersonRecord(). */
+export interface PersonEditPatch {
+  n: string;
+  bs: string;
+  rel: string;
+  group: string;
+  branch: string;
+  living: boolean;
+  direct: boolean;
+  by: string;
+  dy: string;
+  bd: string;
+  dd: string;
+  bp: string;
+  dp: string;
+  bLat: string;
+  bLon: string;
+  dLat: string;
+  dLon: string;
+  f: number | null;
+  mo: number | null;
+  marriages: { personId: number | null; relation: string; date: string; place: string }[];
+  ged?: {
+    given: string;
+    prefix: string;
+    suffix: string;
+    nickname: string;
+    marriedName: string;
+    sex: string;
+    facts: GedFact[];
+    notes: string[];
+    sources: GedSource[];
+  };
+}
+
+export interface PersonEditorProps {
+  person: Person;
+  people: Person[];
+  branches: Branch[];
+  places: Place[];
+  onClose: () => void;
+  onSave: (patch: PersonEditPatch) => Promise<void> | void;
+}
+
+function makeForm(person: Person): PersonForm {
+  const g: GedRecord = person.ged || {};
   return {
     n: person.n || '',
     bs: person.bs && person.bs !== 'Unknown' ? person.bs : '',
@@ -57,7 +147,7 @@ function makeForm(person) {
   };
 }
 
-function withCoords(form, person, placesById) {
+function withCoords(form: PersonForm, person: Person, placesById: Map<string, Place>): PersonForm {
   if (!form.hasGed && !person) return form;
   const birth = person.bplace && placesById ? placesById.get(person.bplace) : null;
   const death = person.dplace && placesById ? placesById.get(person.dplace) : null;
@@ -70,7 +160,7 @@ function withCoords(form, person, placesById) {
   };
 }
 
-function Field({ label, wide, children }) {
+function Field({ label, wide, children }: { label: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
     <label className={`editor-field ${wide ? 'editor-field--wide' : ''}`}>
       <span>{label}</span>
@@ -79,13 +169,13 @@ function Field({ label, wide, children }) {
   );
 }
 
-export default function PersonEditor({ person, people, branches, places, onClose, onSave }) {
+export default function PersonEditor({ person, people, branches, places, onClose, onSave }: PersonEditorProps) {
   const placesById = useMemo(() => new Map((places || []).map((p) => [p.id, p])), [places]);
-  const [form, setForm] = useState(() => withCoords(makeForm(person), person, placesById));
+  const [form, setForm] = useState<PersonForm>(() => withCoords(makeForm(person), person, placesById));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dialogRef = useRef(null);
-  const closeRef = useRef(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
 
   const personOptions = useMemo(() => [...people].filter((p) => p.id !== person.id).sort((a, b) => a.n.localeCompare(b.n)), [people, person.id]);
   const placeOptions = useMemo(() => [...new Set((places || []).map((p) => p.name).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [places]);
@@ -96,7 +186,7 @@ export default function PersonEditor({ person, people, branches, places, onClose
   }, []);
 
   useEffect(() => {
-    const onKey = (e) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) {
         e.preventDefault();
         onClose();
@@ -106,11 +196,11 @@ export default function PersonEditor({ person, people, branches, places, onClose
     return () => window.removeEventListener('keydown', onKey);
   }, [busy, onClose]);
 
-  const trapFocus = (e) => {
+  const trapFocus = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return;
     const root = dialogRef.current;
     if (!root) return;
-    const items = [...root.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]')].filter(
+    const items = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]')].filter(
       (el) => el.offsetParent !== null,
     );
     if (!items.length) return;
@@ -125,18 +215,27 @@ export default function PersonEditor({ person, people, branches, places, onClose
     }
   };
 
-  const set = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
-  const setGed = (key, value) => setForm((prev) => ({ ...prev, ged: { ...prev.ged, [key]: value } }));
-  const setGedList = (key, index, field, value) =>
-    setForm((prev) => ({
-      ...prev,
-      ged: { ...prev.ged, [key]: prev.ged[key].map((item, i) => (i === index ? { ...item, [field]: value } : item)) },
-    }));
-  const addGedItem = (key, item) => setForm((prev) => ({ ...prev, ged: { ...prev.ged, [key]: [...prev.ged[key], item] } }));
-  const removeGedItem = (key, index) =>
-    setForm((prev) => ({ ...prev, ged: { ...prev.ged, [key]: prev.ged[key].filter((_, i) => i !== index) } }));
+  const set = <K extends keyof PersonForm>(key: K, value: PersonForm[K]) => setForm((prev) => ({ ...prev, [key]: value }));
+  const setGed = <K extends keyof GedForm>(key: K, value: GedForm[K]) => setForm((prev) => ({ ...prev, ged: { ...prev.ged, [key]: value } }));
+  const setGedList = (key: 'facts' | 'sources', index: number, field: string, value: string) =>
+    setForm((prev) => {
+      if (key === 'facts') {
+        return { ...prev, ged: { ...prev.ged, facts: prev.ged.facts.map((item, i) => (i === index ? { ...item, [field]: value } : item)) } };
+      }
+      return { ...prev, ged: { ...prev.ged, sources: prev.ged.sources.map((item, i) => (i === index ? { ...item, [field]: value } : item)) } };
+    });
+  const addGedItem = (key: 'facts' | 'sources', item: GedFact | GedSource) =>
+    setForm((prev) => {
+      if (key === 'facts') return { ...prev, ged: { ...prev.ged, facts: [...prev.ged.facts, item as GedFact] } };
+      return { ...prev, ged: { ...prev.ged, sources: [...prev.ged.sources, item as GedSource] } };
+    });
+  const removeGedItem = (key: 'facts' | 'sources', index: number) =>
+    setForm((prev) => {
+      if (key === 'facts') return { ...prev, ged: { ...prev.ged, facts: prev.ged.facts.filter((_, i) => i !== index) } };
+      return { ...prev, ged: { ...prev.ged, sources: prev.ged.sources.filter((_, i) => i !== index) } };
+    });
 
-  const setMarriage = (index, field, value) =>
+  const setMarriage = <K extends keyof MarriageForm>(index: number, field: K, value: MarriageForm[K]) =>
     setForm((prev) => ({ ...prev, marriages: prev.marriages.map((m, i) => (i === index ? { ...m, [field]: value } : m)) }));
   const addMarriage = () => {
     const taken = new Set(form.marriages.map((m) => m.personId));
@@ -147,13 +246,13 @@ export default function PersonEditor({ person, people, branches, places, onClose
       marriages: [...prev.marriages, { personId: next ? String(next.id) : '', relation: 'Marriage', date: '', place: '' }],
     }));
   };
-  const removeMarriage = (index) => setForm((prev) => ({ ...prev, marriages: prev.marriages.filter((_, i) => i !== index) }));
+  const removeMarriage = (index: number) => setForm((prev) => ({ ...prev, marriages: prev.marriages.filter((_, i) => i !== index) }));
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
     setError('');
-    const patch = {
+    const patch: PersonEditPatch = {
       n: form.n,
       bs: form.bs,
       rel: form.rel,
@@ -197,12 +296,12 @@ export default function PersonEditor({ person, people, branches, places, onClose
     try {
       await onSave(patch);
     } catch (err) {
-      setError(err?.message || 'The changes could not be saved.');
+      setError(err instanceof Error && err.message ? err.message : 'The changes could not be saved.');
       setBusy(false);
     }
   };
 
-  const sexOptions = [
+  const sexOptions: [string, string][] = [
     ['', 'Not recorded'],
     ['M', 'Male'],
     ['F', 'Female'],

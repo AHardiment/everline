@@ -1,38 +1,39 @@
 import builtinData from '../data/archive.json';
+import type { Branch, Dataset, Edge, Era, GeoPoint, Land, Meta, Person, Place, RelativeLink, RelativesResult, SearchFilters, Story } from './types';
 
 /*
- * The active archive is loaded before the app renders (see main.jsx), so every
+ * The active archive is loaded before the app renders (see main.tsx), so every
  * view can treat these as ordinary module values. hydrateArchive() replaces
  * them in place when the visitor switches to another tree.
  */
-export let meta;
-export let people;
-export let places;
-export let edges;
-export let stories;
-export let branches;
-export let groups;
-export let land;
+export let meta: Meta;
+export let people: Person[];
+export let places: Place[];
+export let edges: Edge[];
+export let stories: Story[];
+export let branches: Branch[];
+export let groups: string[];
+export let land: Land;
 
-export let YEAR_MIN;
-export let YEAR_MAX;
-export let PRESENT;
+export let YEAR_MIN: number;
+export let YEAR_MAX: number;
+export let PRESENT: number;
 
-export let branchById;
-export let peopleById;
-export let placeById;
+export let branchById: Record<string, Branch>;
+export let peopleById: Map<number, Person>;
+export let placeById: Map<string, Place>;
 
-export let ERAS;
-export let eraById;
-export let childrenByParent;
-export let rawChildrenByParent;
-export let siblingsByPerson;
-export let storiesByPerson;
+export let ERAS: Era[];
+export let eraById: Record<string, Era>;
+export let childrenByParent: Map<number, number[]>;
+export let rawChildrenByParent: Map<number, number[]>;
+export let siblingsByPerson: Map<number, number[]>;
+export let storiesByPerson: Map<number, Story[]>;
 
-export const ARCHIVE_BRANCH = { id: 'archive', name: 'Wider archive', colour: '#8E93B8' };
+export const ARCHIVE_BRANCH: Branch = { id: 'archive', name: 'Wider archive', colour: '#8E93B8' };
 
-function makeEras(yearMin, yearMax) {
-  const eras = [
+function makeEras(yearMin: number, yearMax: number): Era[] {
+  const eras: Era[] = [
     {
       id: 'all',
       label: 'All time',
@@ -43,7 +44,7 @@ function makeEras(yearMin, yearMax) {
       anchor: Math.min(Math.max(1850, yearMin), yearMax),
     },
   ];
-  const add = (id, label, name, start, end, anchor) => {
+  const add = (id: string, label: string, name: string, start: number, end: number, anchor: number) => {
     if (Math.min(end, yearMax) < Math.max(start, yearMin)) return;
     eras.push({ id, label, range: `${Math.max(start, yearMin)}–${Math.min(end, yearMax)}`, name, start, end, anchor: Math.min(Math.max(anchor, start), Math.min(end, yearMax)) });
   };
@@ -55,7 +56,7 @@ function makeEras(yearMin, yearMax) {
   return eras;
 }
 
-export function hydrateArchive(data) {
+export function hydrateArchive(data: Dataset): Dataset {
   meta = data.meta;
   people = data.people || [];
   places = data.places || [];
@@ -80,22 +81,23 @@ export function hydrateArchive(data) {
   childrenByParent = new Map();
   for (const edge of edges) {
     if (!childrenByParent.has(edge.s)) childrenByParent.set(edge.s, []);
-    childrenByParent.get(edge.s).push(edge.t);
+    childrenByParent.get(edge.s)!.push(edge.t);
   }
 
   rawChildrenByParent = new Map();
   for (const p of people) {
-    for (const key of ['f', 'mo']) {
-      if (p[key] == null) continue;
-      if (!rawChildrenByParent.has(p[key])) rawChildrenByParent.set(p[key], []);
-      rawChildrenByParent.get(p[key]).push(p.id);
+    for (const key of ['f', 'mo'] as const) {
+      const parentId = p[key];
+      if (parentId == null) continue;
+      if (!rawChildrenByParent.has(parentId)) rawChildrenByParent.set(parentId, []);
+      rawChildrenByParent.get(parentId)!.push(p.id);
     }
   }
 
   siblingsByPerson = new Map();
   for (const p of people) {
     if (p.f == null && p.mo == null) continue;
-    const set = new Set();
+    const set = new Set<number>();
     for (const parentId of [p.f, p.mo]) {
       if (parentId == null) continue;
       for (const childId of rawChildrenByParent.get(parentId) || []) {
@@ -109,35 +111,35 @@ export function hydrateArchive(data) {
   for (const story of stories) {
     if (story.personId == null) continue;
     if (!storiesByPerson.has(story.personId)) storiesByPerson.set(story.personId, []);
-    storiesByPerson.get(story.personId).push(story);
+    storiesByPerson.get(story.personId)!.push(story);
   }
 
   return data;
 }
 
-hydrateArchive(builtinData);
+hydrateArchive(builtinData as unknown as Dataset);
 
 /* ---------- Time helpers ---------- */
 
-export function isLivingNow(p) {
+export function isLivingNow(p: Person): boolean {
   return Boolean(p.living && !p.dy);
 }
 
-export function deathYearFor(p) {
+export function deathYearFor(p: Person): number | null {
   if (p.dy > 0) return p.dy;
   if (p.living) return YEAR_MAX;
   return null;
 }
 
 /** True only when the recorded dates support the person being alive in the year. */
-export function aliveInYear(p, year) {
+export function aliveInYear(p: Person, year: number): boolean {
   if (!p.by || p.by > year) return false;
   const end = deathYearFor(p);
   if (end == null) return false;
   return end >= year;
 }
 
-export function aliveInEra(p, eraId) {
+export function aliveInEra(p: Person, eraId: string): boolean {
   if (eraId === 'all') return true;
   const era = eraById[eraId];
   if (!era || !p.by || p.by > era.end) return false;
@@ -147,33 +149,33 @@ export function aliveInEra(p, eraId) {
 }
 
 /** The shared temporal filter. A specific year takes priority over an era. */
-export function matchesPeriod(p, eraId, year) {
+export function matchesPeriod(p: Person, eraId: string | null | undefined, year?: number | null): boolean {
   if (year != null) return aliveInYear(p, year);
   if (eraId && eraId !== 'all') return aliveInEra(p, eraId);
   return true;
 }
 
-export function periodLabel(eraId, year) {
+export function periodLabel(eraId: string, year?: number | null): string {
   if (year != null) return `Alive in ${year}`;
   const era = eraById[eraId];
   return !era || era.id === 'all' ? 'All time' : `${era.label} · ${era.range}`;
 }
 
-export function periodRange(eraId, year) {
+export function periodRange(eraId: string, year?: number | null): [number, number] {
   if (year != null) return [year, year];
   const era = eraById[eraId];
   return !era || era.id === 'all' ? [YEAR_MIN, YEAR_MAX] : [era.start, era.end];
 }
 
 /** A range of years for which a lifespan line is truthful, or null. */
-export function lifeRange(p) {
+export function lifeRange(p: Person): [number, number] | null {
   if (!p.by) return null;
   const end = deathYearFor(p);
   if (end == null || end < p.by) return null;
   return [p.by, end];
 }
 
-export function lifespanLabel(p) {
+export function lifespanLabel(p: Person): string {
   if (p.by && p.dy) return `${p.by}–${p.dy}`;
   if (p.by && p.living) return `b. ${p.by}`;
   if (p.by) return `b. ${p.by}`;
@@ -181,7 +183,7 @@ export function lifespanLabel(p) {
   return 'Dates unknown';
 }
 
-export function lifeSummary(p) {
+export function lifeSummary(p: Person): string {
   if (p.by && p.dy) {
     const years = p.dy - p.by;
     if (years <= 0) return 'Lived less than a year';
@@ -193,17 +195,17 @@ export function lifeSummary(p) {
   return 'Dates not recorded';
 }
 
-export function exactBirth(p) {
+export function exactBirth(p: Person): string {
   return p.bd || (p.by ? String(p.by) : 'Not recorded');
 }
 
-export function exactDeath(p) {
+export function exactDeath(p: Person): string {
   if (p.dd) return p.dd;
   if (p.dy) return String(p.dy);
   return p.living ? 'Living' : 'Not recorded';
 }
 
-export function generationOf(p, targetYear = null) {
+export function generationOf(p: Person, targetYear: number | null = null): number | null {
   if (!p.by) return null;
   const around = targetYear == null ? 1900 : targetYear;
   return Math.max(1, Math.floor((around - p.by) / 28) + 1);
@@ -211,32 +213,34 @@ export function generationOf(p, targetYear = null) {
 
 /* ---------- Relationship helpers ---------- */
 
-export function parentsOf(id) {
+export function parentsOf(id: number): RelativeLink[] {
   const p = peopleById.get(id);
   if (!p) return [];
-  const out = [];
-  if (p.f != null && peopleById.has(p.f)) out.push({ person: peopleById.get(p.f), kind: 'father' });
-  if (p.mo != null && peopleById.has(p.mo)) out.push({ person: peopleById.get(p.mo), kind: 'mother' });
+  const out: RelativeLink[] = [];
+  const father = p.f != null ? peopleById.get(p.f) : undefined;
+  const mother = p.mo != null ? peopleById.get(p.mo) : undefined;
+  if (father) out.push({ person: father, kind: 'father' });
+  if (mother) out.push({ person: mother, kind: 'mother' });
   return out;
 }
 
-export function childrenOf(id) {
-  const ids = new Set([...(childrenByParent.get(id) || []), ...(rawChildrenByParent.get(id) || [])]);
-  return [...ids].sort((a, b) => (people[a].by || 9999) - (people[b].by || 9999)).map((childId) => ({ person: people[childId], kind: 'child' }));
+export function childrenOf(id: number): RelativeLink[] {
+  const ids = new Set<number>([...(childrenByParent.get(id) || []), ...(rawChildrenByParent.get(id) || [])]);
+  return [...ids].sort((a, b) => (people[a].by || 9999) - (people[b].by || 9999)).map((childId): RelativeLink => ({ person: people[childId], kind: 'child' }));
 }
 
-export function siblingsOf(id) {
-  return (siblingsByPerson.get(id) || []).map((sid) => ({ person: people[sid], kind: 'sibling' }));
+export function siblingsOf(id: number): RelativeLink[] {
+  return (siblingsByPerson.get(id) || []).map((sid): RelativeLink => ({ person: people[sid], kind: 'sibling' }));
 }
 
-function walk(id, next) {
-  const seen = new Set();
-  const out = new Map();
-  let frontier = [id];
+function walk(id: number, next: (current: number) => number[]): Map<number, number> {
+  const seen = new Set<number>();
+  const out = new Map<number, number>();
+  let frontier: number[] = [id];
   let depth = 0;
   while (frontier.length && depth < 40) {
     depth += 1;
-    const nextFrontier = [];
+    const nextFrontier: number[] = [];
     for (const current of frontier) {
       for (const nxt of next(current)) {
         if (nxt === id || seen.has(nxt)) continue;
@@ -250,30 +254,32 @@ function walk(id, next) {
   return out;
 }
 
-export function ancestorsOf(id) {
+export function ancestorsOf(id: number): Map<number, number> {
   return walk(id, (current) => {
     const p = peopleById.get(current);
-    return p ? [p.f, p.mo].filter((x) => x != null) : [];
+    return p ? [p.f, p.mo].filter((x): x is number => x != null) : [];
   });
 }
 
-export function descendantsOf(id) {
+export function descendantsOf(id: number): Map<number, number> {
   return walk(id, (current) => rawChildrenByParent.get(current) || []);
 }
 
-export function relativesOf(id) {
+export function relativesOf(id: number): RelativesResult {
   const p = peopleById.get(id);
-  if (!p) return { parents: [], children: [], siblings: [], ancestors: [], descendants: [], focusIds: new Set([id]), edges: [] };
+  if (!p) {
+    return { parents: [], children: [], siblings: [], ancestors: new Map(), descendants: new Map(), focusIds: new Set([id]), edges: [], highlightEdges: [] };
+  }
   const parents = parentsOf(id);
   const children = childrenOf(id);
   const siblings = siblingsOf(id);
   const ancestors = ancestorsOf(id);
   const descendants = descendantsOf(id);
-  const focusIds = new Set([id]);
+  const focusIds = new Set<number>([id]);
   for (const item of [...parents, ...children, ...siblings]) focusIds.add(item.person.id);
   for (const anc of ancestors.keys()) focusIds.add(anc);
   for (const desc of descendants.keys()) focusIds.add(desc);
-  const highlightEdges = [];
+  const highlightEdges: Edge[] = [];
   for (const edge of edges) {
     if (!focusIds.has(edge.s) || !focusIds.has(edge.t)) continue;
     // Keep the selected person's own links plus the ancestor/descendant chains
@@ -287,15 +293,15 @@ export function relativesOf(id) {
   return { parents, children, siblings, ancestors, descendants, focusIds, highlightEdges };
 }
 
-export function connectionCount(p) {
+export function connectionCount(p: Person): number {
   return (rawChildrenByParent.get(p.id)?.length || 0) + (p.f != null ? 1 : 0) + (p.mo != null ? 1 : 0);
 }
 
-export function isConnected(p) {
+export function isConnected(p: Person): boolean {
   return rawChildrenByParent.has(p.id) || p.f != null || p.mo != null;
 }
 
-export function completenessLabel(p) {
+export function completenessLabel(p: Person): string {
   if (isConnected(p)) {
     if (p.f != null || p.mo != null) return 'Parent link recorded';
     return 'Linked through a recorded child';
@@ -305,19 +311,19 @@ export function completenessLabel(p) {
 
 /* ---------- Formatting ---------- */
 
-export function num(n) {
+export function num(n: number | string): string {
   return Number(n).toLocaleString('en-GB');
 }
 
-export function branchOf(p) {
+export function branchOf(p: Person): Branch {
   return branchById[p.branch] || branchById.archive;
 }
 
-export function branchName(id) {
+export function branchName(id: string): string {
   return (branchById[id] || branchById.archive).name;
 }
 
-export function initials(name) {
+export function initials(name: string | null | undefined): string {
   return String(name || '?')
     .replace(/\(.*?\)/g, ' ')
     .replace(/"/g, ' ')
@@ -328,18 +334,18 @@ export function initials(name) {
     .join('');
 }
 
-export function firstStoryFor(p) {
+export function firstStoryFor(p: Person): Story | null {
   return storiesByPerson.get(p.id)?.[0] || null;
 }
 
-export function personStoryMeta(story) {
+export function personStoryMeta(story: Story): (Person & { story: Story }) | null {
   const p = story.personId != null ? peopleById.get(story.personId) : null;
   return p ? { ...p, story } : null;
 }
 
 /* ---------- Search ---------- */
 
-function searchableText(p) {
+function searchableText(p: Person): string {
   const ged = p.ged
     ? [
         p.ged.given,
@@ -353,11 +359,11 @@ function searchableText(p) {
   return `${p.n} ${p.bs} ${p.rel} ${p.bp} ${p.dp} ${p.by || ''} ${p.dy || ''} ${p.group} ${ged}`.toLowerCase();
 }
 
-export function quickSearch(query, limit = 8) {
+export function quickSearch(query: string, limit = 8): Person[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const tokens = q.split(/\s+/).filter(Boolean);
-  const scored = [];
+  const scored: [number, Person][] = [];
   for (const p of people) {
     const hay = searchableText(p);
     if (!tokens.every((token) => hay.includes(token))) continue;
@@ -378,11 +384,20 @@ export function quickSearch(query, limit = 8) {
   return scored.slice(0, limit).map(([, p]) => p);
 }
 
-export function filterPeople({ query = '', branch = 'all', group = 'all', status = 'all', direct = 'all', year = '', yearScope = 'any', era = 'all' }) {
+export function filterPeople({
+  query = '',
+  branch = 'all',
+  group = 'all',
+  status = 'all',
+  direct = 'all',
+  year = '',
+  yearScope = 'any',
+  era = 'all',
+}: SearchFilters = {}): Person[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const yearNum = year.trim() === '' ? null : Number(year);
   const validYear = yearNum != null && Number.isFinite(yearNum) ? yearNum : null;
-  const out = [];
+  const out: Person[] = [];
   for (const p of people) {
     if (branch !== 'all' && p.branch !== branch) continue;
     if (group !== 'all' && p.group !== group) continue;
@@ -407,7 +422,7 @@ export function filterPeople({ query = '', branch = 'all', group = 'all', status
   return out;
 }
 
-export function sortPeople(list, sort = 'relevance') {
+export function sortPeople(list: Person[], sort = 'relevance'): Person[] {
   const copy = [...list];
   if (sort === 'oldest') copy.sort((a, b) => (a.by || 99999) - (b.by || 99999) || a.n.localeCompare(b.n));
   else if (sort === 'newest') copy.sort((a, b) => (b.by || -1) - (a.by || -1) || a.n.localeCompare(b.n));
@@ -418,10 +433,12 @@ export function sortPeople(list, sort = 'relevance') {
 
 /* ---------- Distance ---------- */
 
-export function distanceKm(a, b) {
+export function distanceKm(a: GeoPoint, b: GeoPoint): number;
+export function distanceKm(a: GeoPoint | null | undefined, b: GeoPoint | null | undefined): number | null;
+export function distanceKm(a: GeoPoint | null | undefined, b: GeoPoint | null | undefined): number | null {
   if (!a || !b) return null;
   const R = 6371;
-  const toRad = (d) => (d * Math.PI) / 180;
+  const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
   const dLon = toRad(b.lon - a.lon);
   const lat1 = toRad(a.lat);
@@ -432,6 +449,6 @@ export function distanceKm(a, b) {
 
 /* ---------- Story mentions ---------- */
 
-export function mentionPeople(story) {
-  return (story.mentions || []).map((id) => peopleById.get(id)).filter(Boolean);
+export function mentionPeople(story: Story): Person[] {
+  return (story.mentions || []).map((id) => peopleById.get(id)).filter((p): p is Person => Boolean(p));
 }

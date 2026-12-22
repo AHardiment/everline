@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import TopBar from './components/TopBar.jsx';
-import SearchOverlay from './components/SearchOverlay.jsx';
-import ProfilePanel from './components/ProfilePanel.jsx';
-import PersonEditor from './components/PersonEditor.jsx';
-import TreeManager from './components/TreeManager.jsx';
-import SettingsPanel from './components/SettingsPanel.jsx';
-import { loadSettings, resolveTheme, saveSettings } from './lib/settings.js';
-import Home from './views/Home.jsx';
-import ConstellationView from './views/ConstellationView.jsx';
-import AtlasView from './views/AtlasView.jsx';
-import TimelineView from './views/TimelineView.jsx';
-import PeopleView from './views/PeopleView.jsx';
-import StoriesView from './views/StoriesView.jsx';
-import { branches, people, peopleById, placeById, stories } from './lib/archive.js';
-import { updatePersonRecord } from './lib/csv.js';
-import WelcomeDialog, { markWelcomeSeen, shouldShowWelcome } from './components/WelcomeDialog.jsx';
+import TopBar from './components/TopBar';
+import SearchOverlay from './components/SearchOverlay';
+import ProfilePanel from './components/ProfilePanel';
+import PersonEditor from './components/PersonEditor';
+import TreeManager from './components/TreeManager';
+import SettingsPanel from './components/SettingsPanel';
+import { loadSettings, resolveTheme, saveSettings } from './lib/settings';
+import Home from './views/Home';
+import ConstellationView from './views/ConstellationView';
+import AtlasView from './views/AtlasView';
+import TimelineView from './views/TimelineView';
+import PeopleView from './views/PeopleView';
+import StoriesView from './views/StoriesView';
+import { branches, people, peopleById, placeById, stories } from './lib/archive';
+import { updatePersonRecord } from './lib/csv';
+import WelcomeDialog, { markWelcomeSeen, shouldShowWelcome } from './components/WelcomeDialog';
 import {
   ORIGINAL_ID,
   getActiveTreeId,
@@ -23,41 +23,83 @@ import {
   reloadWithTree,
   saveTree,
   setFlash as setSessionFlash,
-} from './lib/treeStore.js';
+} from './lib/treeStore';
+import type { ActiveTreeRef, Settings, Story } from './lib/types';
 
-const VIEW_IDS = ['home', 'constellation', 'atlas', 'timeline', 'people', 'stories'];
+const VIEW_IDS = ['home', 'constellation', 'atlas', 'timeline', 'people', 'stories'] as const;
+type ViewId = (typeof VIEW_IDS)[number];
 
-function readView() {
+function readView(): ViewId {
   const raw = window.location.hash.replace(/^#\/?/, '').split(/[?/]/)[0];
-  return VIEW_IDS.includes(raw) ? raw : 'home';
+  return (VIEW_IDS as readonly string[]).includes(raw) ? (raw as ViewId) : 'home';
 }
 
-export default function App({ activeTree, initialFlash = '' }) {
-  const [view, setView] = useState(readView);
+interface AppProps {
+  activeTree: ActiveTreeRef;
+  initialFlash?: string;
+}
+
+interface SelectOptions {
+  openProfile?: boolean;
+  focus?: boolean;
+}
+
+interface FocusRequest {
+  id: number;
+  nonce: number;
+}
+
+interface AtlasTarget {
+  placeId: string;
+  mode: string;
+  personId: number | null;
+  nonce: number;
+}
+
+interface TimelineTarget {
+  id: number;
+  nonce: number;
+}
+
+interface StoryTarget {
+  storyId?: string;
+  personId?: number | null;
+  nonce: number;
+}
+
+interface PeopleSeed {
+  query: string;
+  nonce: number;
+}
+
+type PersonPatch = Parameters<typeof updatePersonRecord>[2];
+
+export default function App({ activeTree, initialFlash = '' }: AppProps) {
+  const [view, setView] = useState<ViewId>(readView);
   const [treeOpen, setTreeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settings, setSettings] = useState(loadSettings);
+  const [settings, setSettings] = useState<Settings>(loadSettings);
   const theme = resolveTheme(settings.theme);
   const updateSettings = useCallback(
-    (patch) => {
+    (patch: Partial<Settings>) => {
       setSettings(saveSettings({ ...settings, ...patch }));
     },
     [settings],
   );
   const [flash, setFlash] = useState(initialFlash || '');
   const [welcomeOpen, setWelcomeOpen] = useState(shouldShowWelcome);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [branch, setBranch] = useState('all');
   const [era, setEra] = useState('all');
-  const [year, setYear] = useState(null);
-  const [focusRequest, setFocusRequest] = useState(null);
-  const [atlasTarget, setAtlasTarget] = useState(null);
-  const [timelineTarget, setTimelineTarget] = useState(null);
-  const [storyTarget, setStoryTarget] = useState(null);
-  const [peopleSeed, setPeopleSeed] = useState(null);
+  const [year, setYear] = useState<number | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const [atlasTarget, setAtlasTarget] = useState<AtlasTarget | null>(null);
+  const [timelineTarget, setTimelineTarget] = useState<TimelineTarget | null>(null);
+  const [storyTarget, setStoryTarget] = useState<StoryTarget | null>(null);
+  const [peopleSeed, setPeopleSeed] = useState<PeopleSeed | null>(null);
   const nonceRef = useRef(0);
   const nextNonce = () => {
     nonceRef.current += 1;
@@ -92,8 +134,8 @@ export default function App({ activeTree, initialFlash = '' }) {
   }, [flash]);
 
   useEffect(() => {
-    const onKey = (e) => {
-      const target = e.target;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
       const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
       if (e.key === '/' && !typing && !searchOpen && !profileOpen && !treeOpen && !settingsOpen && !welcomeOpen) {
         e.preventDefault();
@@ -104,10 +146,10 @@ export default function App({ activeTree, initialFlash = '' }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [searchOpen, profileOpen, treeOpen, settingsOpen, welcomeOpen]);
 
-  const navigate = useCallback((next) => {
+  const navigate = useCallback((next: ViewId) => {
     if (!VIEW_IDS.includes(next)) return;
     // Uploaded trees have no written stories. Send the Stories route to People.
-    const dest = next === 'stories' && !stories.length ? 'people' : next;
+    const dest: ViewId = next === 'stories' && !stories.length ? 'people' : next;
     const target = dest === 'home' ? '#/' : `#/${dest}`;
     if (window.location.hash !== target) window.location.hash = target;
     setView(dest);
@@ -117,7 +159,7 @@ export default function App({ activeTree, initialFlash = '' }) {
     if (view === 'stories' && !stories.length) navigate('people');
   }, [view, navigate]);
 
-  const selectPerson = useCallback((id, opts = {}) => {
+  const selectPerson = useCallback((id: number | null | undefined, opts: SelectOptions = {}) => {
     if (id == null || !peopleById.has(id)) return;
     setSelectedId(id);
     if (opts.openProfile !== false) setProfileOpen(true);
@@ -136,7 +178,7 @@ export default function App({ activeTree, initialFlash = '' }) {
   }, []);
 
   const searchPick = useCallback(
-    (id) => {
+    (id: number) => {
       if (!peopleById.has(id)) return;
       setSearchOpen(false);
       setBranch('all');
@@ -151,7 +193,7 @@ export default function App({ activeTree, initialFlash = '' }) {
   );
 
   const searchSeeAll = useCallback(
-    (query) => {
+    (query: string) => {
       setSearchOpen(false);
       setPeopleSeed({ query, nonce: nextNonce() });
       navigate('people');
@@ -167,7 +209,7 @@ export default function App({ activeTree, initialFlash = '' }) {
   }, [navigate, selectedId]);
 
   const locateInAtlas = useCallback(
-    (placeId, mode = 'births') => {
+    (placeId: string | null | undefined, mode = 'births') => {
       if (!placeId) return;
       setProfileOpen(false);
       setAtlasTarget({ placeId, mode, personId: selectedId, nonce: nextNonce() });
@@ -189,7 +231,7 @@ export default function App({ activeTree, initialFlash = '' }) {
   }, [navigate, selectedPerson]);
 
   const readStory = useCallback(
-    (story) => {
+    (story: Story) => {
       setProfileOpen(false);
       setStoryTarget({ storyId: story.id, personId: story.personId, nonce: nextNonce() });
       navigate('stories');
@@ -198,7 +240,7 @@ export default function App({ activeTree, initialFlash = '' }) {
   );
 
   const openStories = useCallback(
-    (personId) => {
+    (personId?: number | null) => {
       setStoryTarget({ personId: personId ?? null, nonce: nextNonce() });
       navigate('stories');
     },
@@ -207,7 +249,7 @@ export default function App({ activeTree, initialFlash = '' }) {
 
   const editableTree = !activeTree?.builtin;
 
-  const savePersonEdit = useCallback(async (personId, patch) => {
+  const savePersonEdit = useCallback(async (personId: number, patch: PersonPatch) => {
     const treeId = getActiveTreeId();
     if (treeId === ORIGINAL_ID) throw new Error('The original archive is read-only. Upload a tree to edit its records.');
     const metas = await listTrees();
@@ -357,7 +399,7 @@ export default function App({ activeTree, initialFlash = '' }) {
             setEditOpen(false);
           }}
           onEdit={() => setEditOpen(true)}
-          onSelectRelated={(id) => {
+          onSelectRelated={(id: number) => {
             setEditOpen(false);
             selectPerson(id, { openProfile: true });
           }}

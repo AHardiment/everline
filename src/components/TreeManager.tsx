@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Icon from './Icons.jsx';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import Icon from './Icons';
+import type { Dataset, TreeMeta } from '../lib/types';
 import exampleCsv from '../../examples/example-family.csv?raw';
 import {
   MAX_FILE_BYTES,
@@ -11,8 +13,8 @@ import {
   mergeDataset,
   parsePeopleCsv,
   templateCsv,
-} from '../lib/csv.js';
-import { decodeGedcomBytes, looksLikeGedcom, parseGedcomText } from '../lib/gedcom.js';
+} from '../lib/csv';
+import { decodeGedcomBytes, looksLikeGedcom, parseGedcomText } from '../lib/gedcom';
 import {
   ORIGINAL_ID,
   ORIGINAL_NAME,
@@ -25,17 +27,17 @@ import {
   saveTree,
   setActiveTreeId,
   setFlash,
-} from '../lib/treeStore.js';
+} from '../lib/treeStore';
 
-function fmt(n) {
+function fmt(n: number | string | null | undefined) {
   return Number(n || 0).toLocaleString('en-GB');
 }
 
-function plural(n, one, many) {
+function plural(n: number, one: string, many: string) {
   return n === 1 ? one : many;
 }
 
-function formatDate(ts) {
+function formatDate(ts: number | null | undefined) {
   if (!ts) return '';
   try {
     return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(ts));
@@ -44,7 +46,7 @@ function formatDate(ts) {
   }
 }
 
-function slug(text) {
+function slug(text: string | null | undefined) {
   return (
     String(text || 'family-tree')
       .toLowerCase()
@@ -54,7 +56,7 @@ function slug(text) {
   );
 }
 
-function uniqueName(base, names) {
+function uniqueName(base: string | null | undefined, names: string[]) {
   const clean = (base || 'Family tree').trim().slice(0, 72) || 'Family tree';
   const taken = new Set(names.map((n) => String(n).trim().toLowerCase()));
   let candidate = clean;
@@ -70,7 +72,15 @@ function makeTreeId() {
   return `tree-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function triggerDownload(text, filename, mime = 'text/csv;charset=utf-8') {
+function errorText(err: unknown, fallback: string) {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function sourceFilesOf(meta: Dataset['meta']): string[] {
+  return Array.isArray(meta.sourceFiles) ? (meta.sourceFiles as string[]) : [];
+}
+
+function triggerDownload(text: string, filename: string, mime = 'text/csv;charset=utf-8') {
   const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -83,17 +93,47 @@ function triggerDownload(text, filename, mime = 'text/csv;charset=utf-8') {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-export default function TreeManager({ open, activeTreeId, onClose }) {
-  const [trees, setTrees] = useState([]);
-  const [result, setResult] = useState(null);
+type ParsedImport = ReturnType<typeof parsePeopleCsv> | ReturnType<typeof parseGedcomText>;
+
+interface ImportStats {
+  matched: number;
+  added: number;
+  updated: number;
+  existingCount: number;
+  warnings?: string[];
+}
+
+interface ImportCandidate {
+  meta: TreeMeta;
+  stats: ImportStats;
+}
+
+/** The import review shown in the panel: evaluateImport() result plus the parsed file. */
+interface ImportResult {
+  kind: string;
+  candidate?: ImportCandidate | null;
+  parsed: ParsedImport;
+  fileName: string;
+  fileBaseName: string;
+}
+
+export interface TreeManagerProps {
+  open: boolean;
+  activeTreeId?: string;
+  onClose: () => void;
+}
+
+export default function TreeManager({ open, activeTreeId, onClose }: TreeManagerProps) {
+  const [trees, setTrees] = useState<TreeMeta[]>([]);
+  const [result, setResult] = useState<ImportResult | null>(null);
   const [newName, setNewName] = useState('');
   const [fileError, setFileError] = useState('');
   const [busy, setBusy] = useState('');
   const [dragOver, setDragOver] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const closeRef = useRef(null);
-  const dialogRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -103,9 +143,9 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
     };
   }, []);
 
-  const refreshTrees = useCallback(async () => {
+  const refreshTrees = useCallback(async (): Promise<TreeMeta[]> => {
     try {
-      const list = await listTrees();
+      const list = (await listTrees()) as TreeMeta[];
       if (mountedRef.current) setTrees(list);
       return list;
     } catch {
@@ -128,7 +168,7 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (busy) return;
         if (confirmDeleteId) {
@@ -143,11 +183,11 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, busy, confirmDeleteId, onClose]);
 
-  const trapFocus = (e) => {
+  const trapFocus = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return;
     const root = dialogRef.current;
     if (!root) return;
-    const items = [...root.querySelectorAll('button:not([disabled]), input:not([disabled]), summary, a[href]')].filter(
+    const items = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), summary, a[href]')].filter(
       (el) => el.offsetParent !== null,
     );
     if (!items.length) return;
@@ -162,7 +202,7 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
     }
   };
 
-  const analyseFile = async (file) => {
+  const analyseFile = async (file?: File) => {
     if (!file || busy) return;
     setFileError('');
     setResult(null);
@@ -189,21 +229,21 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
         setBusy('');
         return;
       }
-      const metas = await listTrees();
-      const withData = [];
+      const metas = (await listTrees()) as TreeMeta[];
+      const withData: { meta: TreeMeta; data: Dataset }[] = [];
       for (const meta of metas) {
         if (meta.builtin) {
-          withData.push({ meta, data: getBuiltinData() });
+          withData.push({ meta, data: getBuiltinData() as Dataset });
         } else {
           const data = await loadTreeData(meta.id);
           if (data) withData.push({ meta, data });
         }
       }
-      const evaluated = evaluateImport(parsed, withData);
+      const evaluated = evaluateImport(parsed as Parameters<typeof evaluateImport>[0], withData as Parameters<typeof evaluateImport>[1]);
       if (!mountedRef.current) return;
       const baseName = fileBaseToName(file.name);
       setTrees(metas);
-      setResult({ ...evaluated, parsed, fileName: file.name, fileBaseName: baseName });
+      setResult({ ...evaluated, parsed, fileName: file.name, fileBaseName: baseName } as ImportResult);
       const taken = metas.map((m) => m.name);
       if (evaluated.kind === 'match' && evaluated.candidate && !evaluated.candidate.meta.builtin) {
         setNewName(uniqueName(`${evaluated.candidate.meta.name} — new copy`, taken));
@@ -211,7 +251,7 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
         setNewName(uniqueName(baseName, taken));
       }
     } catch (err) {
-      if (mountedRef.current) setFileError(err?.message || 'Could not read that file. Check that it is a valid CSV or GEDCOM file.');
+      if (mountedRef.current) setFileError(errorText(err, 'Could not read that file. Check that it is a valid CSV or GEDCOM file.'));
     } finally {
       if (mountedRef.current) setBusy('');
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -224,12 +264,12 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
     setFileError('');
   };
 
-  const finishWithTree = (id, message) => {
+  const finishWithTree = (id: string, message: string) => {
     setFlash(message);
     reloadWithTree(id);
   };
 
-  const completeImport = async (action) => {
+  const completeImport = async (action: 'create' | 'update' | 'copy') => {
     if (!result || busy) return;
     setFileError('');
     const finalName = (newName.trim() || result.fileBaseName || 'Family tree').slice(0, 80);
@@ -237,27 +277,32 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
     const parsed = result.parsed;
     setBusy('Building the tree…');
     try {
-      const metas = await listTrees();
+      const metas = (await listTrees()) as TreeMeta[];
       if (action === 'create' || action === 'copy') {
         if (metas.some((m) => m.name.trim().toLowerCase() === finalName.toLowerCase())) {
           throw new Error(`A tree named “${finalName}” already exists. Choose a different name.`);
         }
       }
       if (action === 'create') {
-        const built = buildNewDataset(parsed, { name: finalName, fileName });
+        const built = buildNewDataset(parsed as Parameters<typeof buildNewDataset>[0], { name: finalName, fileName });
         const id = makeTreeId();
-        const saved = await saveTree({ id, name: finalName, data: built.dataset, sourceFiles: built.dataset.meta.sourceFiles });
+        const builtData = built.dataset as Dataset;
+        const saved = await saveTree({ id, name: finalName, data: builtData, sourceFiles: sourceFilesOf(builtData.meta) });
         finishWithTree(id, `Created and opened “${saved.name}” with ${fmt(saved.peopleCount)} ${plural(saved.peopleCount, 'life', 'lives')}.`);
         return;
       }
       if (action === 'update') {
-        const cand = result.candidate;
+        const cand = result.candidate as ImportCandidate;
         const meta = metas.find((m) => m.id === cand.meta.id);
-        const existingData = cand.meta.builtin ? getBuiltinData() : await loadTreeData(cand.meta.id);
+        const existingData = (cand.meta.builtin ? getBuiltinData() : await loadTreeData(cand.meta.id)) as Dataset | null;
         if (!existingData) throw new Error('That tree could not be loaded. It may have been deleted in another tab.');
-        const merged = mergeDataset(existingData, parsed, { name: meta?.name || cand.meta.name, fileName, withLayout: true });
+        const merged = mergeDataset(existingData, parsed as Parameters<typeof mergeDataset>[1], {
+          name: meta?.name || cand.meta.name,
+          fileName,
+          withLayout: true,
+        });
         if (merged.stats.identical) {
-          const list = await listTrees();
+          const list = (await listTrees()) as TreeMeta[];
           if (mountedRef.current) {
             setTrees(list);
             setBusy('');
@@ -265,11 +310,12 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
           }
           return;
         }
+        const mergedData = merged.dataset as Dataset;
         const saved = await saveTree({
           id: cand.meta.id,
           name: meta?.name || cand.meta.name,
-          data: merged.dataset,
-          sourceFiles: merged.dataset.meta.sourceFiles,
+          data: mergedData,
+          sourceFiles: sourceFilesOf(mergedData.meta),
           createdAt: meta?.createdAt || null,
         });
         const bits = [];
@@ -279,12 +325,13 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
         return;
       }
       if (action === 'copy') {
-        const cand = result.candidate;
-        const existingData = cand.meta.builtin ? getBuiltinData() : await loadTreeData(cand.meta.id);
+        const cand = result.candidate as ImportCandidate;
+        const existingData = (cand.meta.builtin ? getBuiltinData() : await loadTreeData(cand.meta.id)) as Dataset | null;
         if (!existingData) throw new Error('That tree could not be loaded. It may have been deleted in another tab.');
-        const merged = mergeDataset(existingData, parsed, { name: finalName, fileName, withLayout: true });
+        const merged = mergeDataset(existingData, parsed as Parameters<typeof mergeDataset>[1], { name: finalName, fileName, withLayout: true });
         const id = makeTreeId();
-        const saved = await saveTree({ id, name: finalName, data: merged.dataset, sourceFiles: merged.dataset.meta.sourceFiles });
+        const mergedData = merged.dataset as Dataset;
+        const saved = await saveTree({ id, name: finalName, data: mergedData, sourceFiles: sourceFilesOf(mergedData.meta) });
         const verb = cand.meta.builtin ? 'Built' : 'Saved';
         finishWithTree(
           id,
@@ -293,20 +340,20 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
       }
     } catch (err) {
       if (mountedRef.current) {
-        setFileError(err?.message || 'The tree could not be saved. Local storage may be full or unavailable.');
+        setFileError(errorText(err, 'The tree could not be saved. Local storage may be full or unavailable.'));
         setBusy('');
       }
     }
   };
 
-  const downloadTree = async (meta) => {
+  const downloadTree = async (meta: TreeMeta) => {
     setFileError('');
     try {
-      const data = meta.builtin ? getBuiltinData() : await loadTreeData(meta.id);
+      const data = (meta.builtin ? getBuiltinData() : await loadTreeData(meta.id)) as Dataset | null;
       if (!data) throw new Error('That tree could not be loaded.');
       triggerDownload(datasetToCsv(data), `${slug(meta.name)}.csv`);
     } catch (err) {
-      if (mountedRef.current) setFileError(err?.message || 'That CSV could not be downloaded.');
+      if (mountedRef.current) setFileError(errorText(err, 'That CSV could not be downloaded.'));
     }
   };
 
@@ -326,12 +373,12 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
     }
   };
 
-  const openTree = (meta) => {
+  const openTree = (meta: TreeMeta) => {
     if (busy) return;
     finishWithTree(meta.builtin ? ORIGINAL_ID : meta.id, `Opened “${meta.name}”.`);
   };
 
-  const removeTree = async (meta) => {
+  const removeTree = async (meta: TreeMeta) => {
     if (busy) return;
     setBusy('Deleting tree…');
     setFileError('');
@@ -352,7 +399,7 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
       }
     } catch (err) {
       if (mountedRef.current) {
-        setFileError(err?.message || 'That tree could not be deleted.');
+        setFileError(errorText(err, 'That tree could not be deleted.'));
         setBusy('');
       }
     }
@@ -360,17 +407,13 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
 
   if (!open) return null;
 
-  const warnings = result
-    ? result.kind === 'new'
-      ? result.parsed.warnings
-      : result.candidate?.stats?.warnings || []
-    : [];
+  const warnings: string[] = result ? (result.kind === 'new' ? result.parsed.warnings : result.candidate?.stats?.warnings || []) : [];
 
   const renderResult = () => {
     if (!result) return null;
     const { kind, candidate, parsed, fileName } = result;
 
-    if (kind === 'identical' || kind === 'existing') {
+    if ((kind === 'identical' || kind === 'existing') && candidate) {
       const isIdentical = kind === 'identical';
       return (
         <div className="tree-result tree-result--quiet" role="status">

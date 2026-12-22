@@ -70,6 +70,7 @@ const appPaths = await packager({
     /^\/The family atlas/,
     /^\/eslint\.config\.js$/,
     /^\/vite\.config\.js$/,
+    /^\/tsconfig\.json$/,
     /^\/index\.html$/,
     /^\/README\.md$/,
     /^\/LICENSE$/,

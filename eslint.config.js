@@ -1,14 +1,16 @@
 import js from '@eslint/js';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
+import tseslint from 'typescript-eslint';
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', 'public/**', 'build/**', 'release/**', 'vendor/**', '.freebuff/**', '.cloud-attachments/**'],
+    ignores: ['dist/**', 'node_modules/**', 'public/**', 'build/**', 'release/**', 'artifacts/**', 'vendor/**', '.freebuff/**', '.cloud-attachments/**'],
   },
   js.configs.recommended,
+  ...tseslint.configs.recommended,
   {
-    files: ['**/*.{js,jsx,mjs,cjs}'],
+    files: ['**/*.{js,jsx,mjs,cjs,ts,tsx}'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -26,6 +28,18 @@ export default [
       'react-hooks/exhaustive-deps': 'warn',
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-empty': ['error', { allowEmptyCatch: true }],
+      // CommonJS files (Electron main, config) must use require().
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
+    files: ['**/*.{ts,tsx}'],
+    rules: {
+      'no-unused-vars': 'off',
+      'no-undef': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      // Dynamic imported data (GEDCOM records, world geometry, stored trees) can need any.
+      '@typescript-eslint/no-explicit-any': 'off',
     },
   },
 ];

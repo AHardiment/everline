@@ -1,8 +1,16 @@
-import Icon from './Icons.jsx';
-import { Wordmark } from './Ornaments.jsx';
-import { periodLabel, stories } from '../lib/archive.js';
+import Icon, { type IconName } from './Icons';
+import { Wordmark } from './Ornaments';
+import { periodLabel, stories } from '../lib/archive';
+import type { ActiveTreeRef } from '../lib/types';
 
-export const VIEWS = [
+export interface NavItem {
+  id: string;
+  label: string;
+  icon: IconName;
+  href: string;
+}
+
+export const VIEWS: NavItem[] = [
   { id: 'constellation', label: 'Constellation', icon: 'constellation', href: '#/constellation' },
   { id: 'atlas', label: 'Atlas', icon: 'atlas', href: '#/atlas' },
   { id: 'timeline', label: 'Timeline', icon: 'timeline', href: '#/timeline' },
@@ -10,13 +18,35 @@ export const VIEWS = [
   { id: 'stories', label: 'Stories', icon: 'book', href: '#/stories' },
 ];
 
-export default function TopBar({ view, era, year, onSearch, onClearPeriod, activeTree, onOpenTrees, onOpenSettings, settingsOpen = false }) {
+export interface TopBarProps {
+  view: string;
+  era: string;
+  year: number | null;
+  onSearch: () => void;
+  onClearPeriod: () => void;
+  activeTree?: ActiveTreeRef | null;
+  onOpenTrees: () => void;
+  onOpenSettings: () => void;
+  settingsOpen?: boolean;
+}
+
+export default function TopBar({
+  view,
+  era,
+  year,
+  onSearch,
+  onClearPeriod,
+  activeTree,
+  onOpenTrees,
+  onOpenSettings,
+  settingsOpen = false,
+}: TopBarProps) {
   const periodActive = year != null || (era && era !== 'all');
   // Stories belong to the built-in archive. Uploaded trees have none, so the
   // Stories tab is hidden for them instead of opening an empty page.
   const views = stories.length ? VIEWS : VIEWS.filter((v) => v.id !== 'stories');
-  const mobileNav = [{ id: 'home', label: 'Home', icon: 'home', href: '#/' }, ...views];
-  const customTree = activeTree && !activeTree.builtin;
+  const mobileNav: NavItem[] = [{ id: 'home', label: 'Home', icon: 'home', href: '#/' }, ...views];
+  const customTree = Boolean(activeTree && !activeTree.builtin);
   return (
     <>
       <header className={`topbar ${view === 'home' ? 'topbar--home' : ''}`}>
@@ -46,7 +76,7 @@ export default function TopBar({ view, era, year, onSearch, onClearPeriod, activ
             title={`Family trees · current: ${activeTree?.name || 'The original archive'}`}
           >
             <Icon name="tree" size={17} />
-            <span className="tree-trigger__label">{customTree ? activeTree.name : 'Trees'}</span>
+            <span className="tree-trigger__label">{customTree && activeTree ? activeTree.name : 'Trees'}</span>
           </button>
           <button
             type="button"

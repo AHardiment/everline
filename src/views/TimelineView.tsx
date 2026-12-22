@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Icon from '../components/Icons.jsx';
-import { BranchChips, BranchDot, EraChips, SectionMark } from '../components/Ornaments.jsx';
-import { useElementSize } from '../lib/hooks.js';
+import type { CSSProperties, Dispatch, PointerEvent as ReactPointerEvent, SetStateAction } from 'react';
+import Icon from '../components/Icons';
+import { BranchChips, BranchDot, EraChips, SectionMark } from '../components/Ornaments';
+import { useElementSize } from '../lib/hooks';
 import {
   ERAS,
   PRESENT,
@@ -21,7 +22,8 @@ import {
   people,
   peopleById,
   periodLabel,
-} from '../lib/archive.js';
+} from '../lib/archive';
+import type { Person, ResolvedTheme } from '../lib/types';
 
 const PAD = { l: 58, r: 22, t: 22, b: 38 };
 const MIN_SPAN = 16;
@@ -30,13 +32,37 @@ const BIN_CANDIDATES = [1, 2, 5, 10, 20, 25, 50, 100];
 const STACK_ORDER = ['archive', 'a', 'b', 'c', 'd'];
 const QUICK_IDS = [2333, 321, 1898, 82];
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+
+interface TimelinePalette {
+  light: boolean;
+  ink: number[];
+  archive: string;
+  wash1: string;
+  wash2: string;
+  wash3: string;
+  grid: string;
+  tick: string;
+  axis: string;
+  axisLabel: string;
+  caption: string;
+  silhouette: string;
+  hover: string;
+  select: string;
+  halo: string;
+  markerLineOn: string;
+  markerLineOff: string;
+  markerOn: string;
+  markerOff: string;
+  markerTextOn: string;
+  markerTextOff: string;
+}
 
 /* Canvas colours come from CSS custom properties so they follow the theme and accent. */
-function readTimelinePalette(theme) {
+function readTimelinePalette(theme: ResolvedTheme): TimelinePalette {
   const cs = getComputedStyle(document.documentElement);
-  const v = (name) => cs.getPropertyValue(name).trim();
-  const channels = (name) => v(name).split(/\s+/).map((n) => Number(n) || 0);
+  const v = (name: string): string => cs.getPropertyValue(name).trim();
+  const channels = (name: string): number[] => v(name).split(/\s+/).map((n) => Number(n) || 0);
   return {
     light: theme === 'light',
     ink: channels('--ink-rgb'),
@@ -63,7 +89,7 @@ function readTimelinePalette(theme) {
 }
 
 // On light paper, pastel branch colours need ink mixed in to stay readable as thin lines.
-function threadColour(hex, palette) {
+function threadColour(hex: string, palette: TimelinePalette): string {
   if (!palette.light || typeof hex !== 'string') return hex;
   const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());
   if (!match) return hex;
@@ -75,20 +101,20 @@ function threadColour(hex, palette) {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-function getTicks(v0, v1) {
+function getTicks(v0: number, v1: number): { ticks: number[]; step: number } {
   const span = v1 - v0;
   const step = AGE_CANDIDATES.find((s) => span / s <= 10) || 1000;
   const first = Math.ceil(v0 / step) * step;
-  const ticks = [];
+  const ticks: number[] = [];
   for (let y = first; y <= v1 + 1e-6; y += step) ticks.push(y);
   return { ticks, step };
 }
 
-function getBinSize(span) {
+function getBinSize(span: number): number {
   return BIN_CANDIDATES.find((b) => span / b <= 32) || 100;
 }
 
-function initialRange(era, year) {
+function initialRange(era: string, year: number | null): [number, number] {
   if (year != null) {
     const half = 55;
     let a = Math.max(YEAR_MIN, year - half);
@@ -104,6 +130,81 @@ function initialRange(era, year) {
   return [YEAR_MIN, YEAR_MAX];
 }
 
+type SelectPerson = (id: number, opts?: { openProfile?: boolean; focus?: boolean }) => void;
+
+interface TimelineTarget {
+  id: number;
+  nonce: number;
+}
+
+interface TimelineViewProps {
+  selectedId: number | null;
+  onSelect: SelectPerson;
+  branch: string;
+  setBranch: (branch: string) => void;
+  era: string;
+  setEra: (era: string) => void;
+  year: number | null;
+  setYear: Dispatch<SetStateAction<number | null>>;
+  timelineTarget: TimelineTarget | null;
+  profileOpen: boolean;
+  theme: ResolvedTheme;
+}
+
+interface TimelineLayout {
+  left: number;
+  plotW: number;
+  top: number;
+  bottom: number;
+  histTop: number;
+  histBottom: number;
+  threadTop: number;
+  threadBottom: number;
+  xOf: (year: number) => number;
+  v0: number;
+  v1: number;
+}
+
+interface HitRow {
+  id: number;
+  y: number;
+  x1: number;
+  x2: number;
+  active: boolean;
+  selected: boolean;
+}
+
+interface DragState {
+  x: number;
+  startRange: [number, number];
+  moved: boolean;
+  pointerId: number;
+}
+
+interface HoverState {
+  id: number;
+  x: number;
+  y: number;
+}
+
+interface DotOnly {
+  p: Person;
+  y: number;
+  isActive: boolean;
+  isSel: boolean;
+  isHover: boolean;
+  connected: boolean;
+  col: string;
+  x1: number;
+}
+
+interface Bin {
+  start: number;
+  end: number;
+  counts: Record<string, number>;
+  total: number;
+}
+
 export default function TimelineView({
   selectedId,
   onSelect,
@@ -116,26 +217,29 @@ export default function TimelineView({
   timelineTarget,
   profileOpen,
   theme,
-}) {
-  const wrapRef = useRef(null);
-  const canvasRef = useRef(null);
-  const layoutRef = useRef(null);
-  const hitRowsRef = useRef([]);
-  const viewRangeRef = useRef(null);
-  const dragRef = useRef(null);
+}: TimelineViewProps) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const layoutRef = useRef<TimelineLayout | null>(null);
+  const hitRowsRef = useRef<HitRow[]>([]);
+  const viewRangeRef = useRef<[number, number]>([YEAR_MIN, YEAR_MAX]);
+  const dragRef = useRef<DragState | null>(null);
   const lastTickRef = useRef(0);
   const size = useElementSize(wrapRef);
-  const [docTheme, setDocTheme] = useState(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
+  const [docTheme, setDocTheme] = useState<ResolvedTheme>(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'));
   useEffect(() => {
-    const onTheme = (e) => setDocTheme(e?.detail?.theme === 'light' ? 'light' : 'dark');
+    const onTheme = (e: Event) => {
+      const detail = (e as CustomEvent<{ theme?: string }>).detail;
+      setDocTheme(detail?.theme === 'light' ? 'light' : 'dark');
+    };
     window.addEventListener('archive:themechange', onTheme);
     return () => window.removeEventListener('archive:themechange', onTheme);
   }, []);
-  const activeTheme = theme === 'light' || theme === 'dark' ? theme : docTheme;
+  const activeTheme: ResolvedTheme = theme === 'light' || theme === 'dark' ? theme : docTheme;
 
-  const [viewRange, setViewRange] = useState(() => initialRange(era, year));
+  const [viewRange, setViewRange] = useState<[number, number]>(() => initialRange(era, year));
   const [playing, setPlaying] = useState(false);
-  const [hover, setHover] = useState(null);
+  const [hover, setHover] = useState<HoverState | null>(null);
   const hoverId = hover?.id ?? null;
 
   viewRangeRef.current = viewRange;
@@ -144,13 +248,13 @@ export default function TimelineView({
   const periodActive = year != null || (era && era !== 'all');
   const markerYear = year != null ? year : era && era !== 'all' && eraObj ? eraObj.anchor : 1850;
 
-  const branchPeople = useMemo(() => {
+  const branchPeople = useMemo<Person[]>(() => {
     if (branch === 'all') return people;
     return people.filter((p) => p.branch === branch || p.id === selectedId);
   }, [branch, selectedId]);
 
-  const activeIds = useMemo(() => {
-    const set = new Set();
+  const activeIds = useMemo<Set<number>>(() => {
+    const set = new Set<number>();
     for (const p of branchPeople) {
       if (branch !== 'all' && p.branch !== branch && p.id !== selectedId) continue;
       if (year != null) {
@@ -178,8 +282,8 @@ export default function TimelineView({
   const undatedCount = Math.max(0, branchPeople.length - datedCount);
   const selectedPerson = selectedId != null ? peopleById.get(selectedId) : null;
 
-  const quickPeople = useMemo(() => {
-    if (!meta.imported) return QUICK_IDS.map((id) => peopleById.get(id)).filter(Boolean);
+  const quickPeople = useMemo<Person[]>(() => {
+    if (!meta.imported) return QUICK_IDS.map((id) => peopleById.get(id)).filter((p): p is Person => Boolean(p));
     const linked = people.filter((p) => p.by && isConnected(p));
     const dated = people.filter((p) => p.by);
     return (linked.length ? linked : dated.length ? dated : people).slice(0, 4);
@@ -207,7 +311,7 @@ export default function TimelineView({
   }, []);
 
   const zoomAt = useCallback(
-    (px, factor) => {
+    (px: number, factor: number) => {
       const layout = layoutRef.current;
       if (!layout) return;
       const [r0, r1] = viewRangeRef.current;
@@ -223,7 +327,7 @@ export default function TimelineView({
   );
 
   const zoomCentre = useCallback(
-    (factor) => {
+    (factor: number) => {
       const layout = layoutRef.current;
       const [r0, r1] = viewRangeRef.current;
       const span = r1 - r0;
@@ -241,7 +345,7 @@ export default function TimelineView({
   );
 
   const handleEra = useCallback(
-    (id) => {
+    (id: string) => {
       setPlaying(false);
       setEra(id);
       setYear(null);
@@ -256,7 +360,7 @@ export default function TimelineView({
   );
 
   const handleSlider = useCallback(
-    (value) => {
+    (value: string | number) => {
       setPlaying(false);
       const y = clamp(Number(value), YEAR_MIN, YEAR_MAX);
       setEra('all');
@@ -283,7 +387,7 @@ export default function TimelineView({
     setPlaying(false);
     if (p && p.by) {
       const end = p.dy || PRESENT;
-      let a = Math.max(YEAR_MIN, p.by - 10);
+      const a = Math.max(YEAR_MIN, p.by - 10);
       let b = Math.min(YEAR_MAX, Math.max(p.by + 55, end + 10));
       if (b - a < 60) b = Math.min(YEAR_MAX, a + 60);
       setViewRange([Math.round(a), Math.round(b)]);
@@ -312,7 +416,7 @@ export default function TimelineView({
     if (!playing) return undefined;
     lastTickRef.current = 0;
     let raf = 0;
-    const step = (now) => {
+    const step = (now: number) => {
       raf = requestAnimationFrame(step);
       if (now - lastTickRef.current < 55) return;
       const [a, b] = viewRangeRef.current;
@@ -362,7 +466,7 @@ export default function TimelineView({
     const threadTop = histBottom + 26;
     const threadBottom = bottom - 2;
     const threadH = Math.max(10, threadBottom - threadTop);
-    const xOf = (y) => left + ((y - v0) / span) * plotW;
+    const xOf = (y: number): number => left + ((y - v0) / span) * plotW;
     layoutRef.current = { left, plotW, top, bottom, histTop, histBottom, threadTop, threadBottom, xOf, v0, v1 };
     hitRowsRef.current = [];
 
@@ -422,7 +526,7 @@ export default function TimelineView({
     // Stacked birth histogram.
     const binSize = getBinSize(span);
     const binStart = Math.floor(v0 / binSize) * binSize;
-    const bins = [];
+    const bins: Bin[] = [];
     for (let b = binStart; b < v1; b += binSize) {
       bins.push({
         start: b,
@@ -431,7 +535,7 @@ export default function TimelineView({
         total: 0,
       });
     }
-    const binIndex = (y) => Math.floor((y - binStart) / binSize);
+    const binIndex = (y: number): number => Math.floor((y - binStart) / binSize);
     for (const p of branchPeople) {
       if (!p.by || p.by < v0 || p.by > v1) continue;
       const i = binIndex(p.by);
@@ -479,8 +583,8 @@ export default function TimelineView({
       .filter((p) => p.by)
       .sort((a, b) => a.by - b.by || a.id - b.id);
     const n = rows.length;
-    let hoverRow = null;
-    const dotsOnly = [];
+    let hoverRow: HitRow | null = null;
+    const dotsOnly: DotOnly[] = [];
 
     ctx.save();
     ctx.lineCap = 'round';
@@ -610,8 +714,8 @@ export default function TimelineView({
 
   /* ---------- Canvas interactions ---------- */
   const hitTest = useCallback(
-    (x, y) => {
-      let best = null;
+    (x: number, y: number): number | null => {
+      let best: number | null = null;
       let bestScore = Infinity;
       for (const row of hitRowsRef.current) {
         if (x < row.x1 - 3 || x > row.x2 + 3) continue;
@@ -630,12 +734,14 @@ export default function TimelineView({
     [],
   );
 
-  const localPoint = (e) => {
-    const rect = wrapRef.current.getBoundingClientRect();
+  const localPoint = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const el = wrapRef.current;
+    if (!el) return { x: 0, y: 0 };
+    const rect = el.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
-  const onPointerDown = (e) => {
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button != null && e.button !== 0) return;
     const pt = localPoint(e);
     dragRef.current = { x: pt.x, startRange: viewRangeRef.current, moved: false, pointerId: e.pointerId };
@@ -646,7 +752,7 @@ export default function TimelineView({
     }
   };
 
-  const onPointerMove = (e) => {
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const pt = localPoint(e);
     const drag = dragRef.current;
     if (drag) {
@@ -679,7 +785,7 @@ export default function TimelineView({
     setHover({ id, x: clamp(pt.x + 16, 10, Math.max(12, size.width - 270)), y: clamp(pt.y - 80, 8, Math.max(10, size.height - 112)) });
   };
 
-  const onPointerUp = (e) => {
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     dragRef.current = null;
     if (!drag) return;
@@ -700,7 +806,7 @@ export default function TimelineView({
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return undefined;
-    const onWheel = (e) => {
+    const onWheel = (e: WheelEvent) => {
       const layout = layoutRef.current;
       if (!layout) return;
       const rect = el.getBoundingClientRect();
@@ -721,7 +827,11 @@ export default function TimelineView({
   const pct = ((markerYear - YEAR_MIN) / (YEAR_MAX - YEAR_MIN)) * 100;
   const activePeriodText = periodLabel(era, year);
 
-  const spotlight = useMemo(() => {
+  const spotlight = useMemo<
+    | { drawable: false; message: string }
+    | { drawable: true; left: number; width: number; range: [number, number] | null; dotOnly: boolean }
+    | null
+  >(() => {
     if (!selectedPerson) return null;
     if (!selectedPerson.by) return { drawable: false, message: 'No birth year is recorded, so this life cannot be placed on the timeline.' };
     const range = lifeRange(selectedPerson);
@@ -816,7 +926,7 @@ export default function TimelineView({
                 <i className="legend-dot" /> birth year only · no death year recorded
               </span>
             </div>
-            {hoverPerson ? (
+            {hover && hoverPerson ? (
               <div className="timeline-tooltip" style={{ left: hover.x, top: hover.y }} role="status">
                 <span className="timeline-tooltip__branch" style={{ color: branchOf(hoverPerson).colour }}>
                   <BranchDot branch={hoverPerson.branch} size={6} />
@@ -845,7 +955,7 @@ export default function TimelineView({
                 step="1"
                 value={markerYear}
                 onChange={(e) => handleSlider(e.target.value)}
-                style={{ '--pct': `${pct}%` }}
+                style={{ '--pct': `${pct}%` } as CSSProperties}
               />
               <div className="timeline-slider__ends" aria-hidden="true">
                 {sliderTicks.map((tick, i) => (
@@ -896,16 +1006,16 @@ export default function TimelineView({
               <p>
                 {lifespanLabel(selectedPerson)} <span>·</span> {branchName(selectedPerson.branch)} <span>·</span> {selectedPerson.bp || 'Birth place not recorded'}
               </p>
-              {spotlight?.drawable ? (
+              {spotlight && spotlight.drawable ? (
                 <div className="thread-spotlight__bar" aria-hidden="true">
                   <span style={{ left: `${spotlight.left}%`, width: `${spotlight.width}%`, background: branchOf(selectedPerson).colour }} />
                   {!spotlight.dotOnly && markerYear >= viewRange[0] && markerYear <= viewRange[1] ? (
                     <i style={{ left: `${clamp(((markerYear - viewRange[0]) / (viewRange[1] - viewRange[0])) * 100, 0, 100)}%` }} />
                   ) : null}
                 </div>
-              ) : (
-                <p className="thread-spotlight__note">{spotlight?.message}</p>
-              )}
+              ) : spotlight ? (
+                <p className="thread-spotlight__note">{spotlight.message}</p>
+              ) : null}
             </div>
           ) : (
             <div className="timeline-quick">
@@ -929,7 +1039,7 @@ export default function TimelineView({
           <p className="timeline-note">
             <Icon name="info" size={15} />
             <span>
-              A death year is required before a lifespan is drawn. A person with only a birth year appears as a dot. {num(meta.peopleWithRecordedParent)}{' '}
+              A death year is required before a lifespan is drawn. A person with only a birth year appears as a dot. {num(meta.peopleWithRecordedParent ?? 0)}{' '}
               people in the source have an explicitly recorded parent; dates are never guessed to fill the chart.
             </span>
           </p>

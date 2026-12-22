@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Icon from '../components/Icons.jsx';
-import SiteFooter from '../components/SiteFooter.jsx';
-import { BranchDot, CTA, SectionMark } from '../components/Ornaments.jsx';
-import { useReducedMotion } from '../lib/hooks.js';
+import type { CSSProperties } from 'react';
+import Icon from '../components/Icons';
+import SiteFooter from '../components/SiteFooter';
+import { BranchDot, CTA, SectionMark } from '../components/Ornaments';
+import { useReducedMotion } from '../lib/hooks';
 import {
-  branchById,
   branchOf,
   initials,
   lifespanLabel,
@@ -13,21 +13,44 @@ import {
   num,
   peopleById,
   stories,
-} from '../lib/archive.js';
+} from '../lib/archive';
+import type { Branch, Person, Story } from '../lib/types';
 
-export default function StoriesView({ onSelect, storyTarget }) {
+type SelectPerson = (id: number, opts?: { openProfile?: boolean; focus?: boolean }) => void;
+
+interface StoryTarget {
+  storyId?: string;
+  personId?: number | null;
+  nonce?: number;
+}
+
+interface StoriesViewProps {
+  onSelect: SelectPerson;
+  storyTarget: StoryTarget | null;
+}
+
+interface StoryRow {
+  story: Story;
+  person: Person;
+  index: number;
+  branch: Branch;
+}
+
+export default function StoriesView({ onSelect, storyTarget }: StoriesViewProps) {
   const reducedMotion = useReducedMotion();
-  const [highlightId, setHighlightId] = useState(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const highlightTimer = useRef(0);
 
-  const storyRows = useMemo(
-    () =>
-      stories.map((story, index) => {
-        const person = story.personId != null ? peopleById.get(story.personId) : null;
-        return { story, person, index, branch: person ? branchOf(person) : branchById.archive };
-      }),
-    [],
-  );
+  const storyRows = useMemo<StoryRow[]>(() => {
+    const rows: StoryRow[] = [];
+    stories.forEach((story, index) => {
+      const person = story.personId != null ? peopleById.get(story.personId) : null;
+      // A story without a person cannot be shown; skip it instead of crashing.
+      if (!person) return;
+      rows.push({ story, person, index, branch: branchOf(person) });
+    });
+    return rows;
+  }, []);
 
   useEffect(() => {
     if (!storyTarget || !storyTarget.nonce) return undefined;
@@ -122,7 +145,7 @@ export default function StoriesView({ onSelect, storyTarget }) {
         </header>
 
         <section className={`stories-feature ${highlightId === feature.story.id ? 'is-highlighted' : ''}`} id={feature.story.id} aria-labelledby={`${feature.story.id}-title`}>
-          <div className="story-art story-art--feature" style={{ '--story-accent': feature.branch.colour }} aria-hidden="true">
+          <div className="story-art story-art--feature" style={{ '--story-accent': feature.branch.colour } as CSSProperties} aria-hidden="true">
             <span className="story-art__index">01</span>
             <div className="story-art__orbits">
               <i />
@@ -138,7 +161,7 @@ export default function StoriesView({ onSelect, storyTarget }) {
             <h2 id={`${feature.story.id}-title`}>{feature.person.n}</h2>
             <p className="story-copy__life">
               {lifespanLabel(feature.person)} <span>·</span>{' '}
-              <span style={{ '--branch-ink': feature.branch.colour }}>
+              <span style={{ '--branch-ink': feature.branch.colour } as CSSProperties}>
                 <BranchDot branch={feature.person.branch} size={6} glow /> {feature.branch.name}
               </span>
               {feature.person.rel ? (
@@ -190,7 +213,7 @@ export default function StoriesView({ onSelect, storyTarget }) {
             const isHighlighted = highlightId === story.id;
             return (
               <article key={story.id} id={story.id} className={`story-row ${index % 2 === 0 ? 'story-row--reverse' : ''} ${isHighlighted ? 'is-highlighted' : ''}`}>
-                <div className="story-row__art" style={{ '--story-accent': branch.colour }} aria-hidden="true">
+                <div className="story-row__art" style={{ '--story-accent': branch.colour } as CSSProperties} aria-hidden="true">
                   <span className="story-row__number">{String(index + 1).padStart(2, '0')}</span>
                   <div className="story-row__sigil">
                     <i />
@@ -204,7 +227,7 @@ export default function StoriesView({ onSelect, storyTarget }) {
                   <p className="story-copy__job">{story.job}</p>
                   <h2>{person.n}</h2>
                   <p className="story-copy__life">
-                    <span style={{ '--branch-ink': branch.colour }}>
+                    <span style={{ '--branch-ink': branch.colour } as CSSProperties}>
                       <BranchDot branch={person.branch} size={6} glow /> {branch.name}
                     </span>
                     {person.rel ? (

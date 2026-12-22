@@ -1,15 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import Icon from './Icons.jsx';
-import { BranchDot } from './Ornaments.jsx';
-import { branchOf, completenessLabel, initials, isConnected, lifespanLabel, quickSearch } from '../lib/archive.js';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import Icon from './Icons';
+import { BranchDot } from './Ornaments';
+import { branchOf, completenessLabel, initials, isConnected, lifespanLabel, quickSearch } from '../lib/archive';
 
 const SUGGESTIONS = ['Ashdown', '1800', 'York', 'London', 'living', 'direct line'];
 
-export default function SearchOverlay({ open, onClose, onPick, onSeeAll }) {
+export interface SearchOverlayProps {
+  open: boolean;
+  onClose: () => void;
+  onPick: (id: number) => void;
+  onSeeAll: (query: string) => void;
+}
+
+export default function SearchOverlay({ open, onClose, onPick, onSeeAll }: SearchOverlayProps) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const inputRef = useRef(null);
-  const dialogRef = useRef(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
   const results = useMemo(() => quickSearch(query, 9), [query]);
 
   useEffect(() => {
@@ -27,7 +34,7 @@ export default function SearchOverlay({ open, onClose, onPick, onSeeAll }) {
   useEffect(() => {
     if (!open) return undefined;
     // Remember who opened the dialog so keyboard focus can return there on close.
-    const previous = document.activeElement;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return () => {
       window.setTimeout(() => {
         if (previous && document.contains(previous) && typeof previous.focus === 'function') previous.focus();
@@ -37,7 +44,7 @@ export default function SearchOverlay({ open, onClose, onPick, onSeeAll }) {
 
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -49,7 +56,7 @@ export default function SearchOverlay({ open, onClose, onPick, onSeeAll }) {
 
   if (!open) return null;
 
-  const handleKey = (e) => {
+  const handleKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (results.length) setActive((a) => (a + 1) % results.length);
@@ -66,7 +73,7 @@ export default function SearchOverlay({ open, onClose, onPick, onSeeAll }) {
       }
     } else if (e.key === 'Tab') {
       // A small focus loop keeps keyboard users inside the dialog.
-      const focusables = dialogRef.current?.querySelectorAll('button, input, a[href]');
+      const focusables = dialogRef.current?.querySelectorAll<HTMLElement>('button, input, a[href]');
       if (!focusables || !focusables.length) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
@@ -128,7 +135,7 @@ export default function SearchOverlay({ open, onClose, onPick, onSeeAll }) {
                     onMouseEnter={() => setActive(index)}
                     onClick={() => onPick(p.id)}
                   >
-                    <span className="search-result__monogram" style={{ '--accent': b.colour }}>
+                    <span className="search-result__monogram" style={{ '--accent': b.colour } as CSSProperties}>
                       {initials(p.n)}
                     </span>
                     <span className="search-result__main">

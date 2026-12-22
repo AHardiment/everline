@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
-import Icon from './Icons.jsx';
-import { APP_STAGE, APP_VERSION } from '../lib/version.js';
-import { meta, num } from '../lib/archive.js';
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
+import Icon from './Icons';
+import { APP_STAGE, APP_VERSION } from '../lib/version';
+import { meta, num } from '../lib/archive';
 
 const WELCOME_KEY = 'everline.welcomed';
 
@@ -39,13 +39,18 @@ const STEPS = [
   },
 ];
 
-export default function WelcomeDialog({ onClose, onUpload }) {
-  const dialogRef = useRef(null);
-  const startRef = useRef(null);
+export interface WelcomeDialogProps {
+  onClose: () => void;
+  onUpload: () => void;
+}
+
+export default function WelcomeDialog({ onClose, onUpload }: WelcomeDialogProps) {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const startRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const focusTimer = window.setTimeout(() => startRef.current?.focus(), 60);
-    const onKey = (e) => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -58,11 +63,11 @@ export default function WelcomeDialog({ onClose, onUpload }) {
     };
   }, [onClose]);
 
-  const trapFocus = (e) => {
+  const trapFocus = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return;
     const root = dialogRef.current;
     if (!root) return;
-    const items = [...root.querySelectorAll('button:not([disabled]), a[href]')].filter((el) => el.offsetParent !== null);
+    const items = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')].filter((el) => el.offsetParent !== null);
     if (!items.length) return;
     const first = items[0];
     const last = items[items.length - 1];
@@ -78,7 +83,7 @@ export default function WelcomeDialog({ onClose, onUpload }) {
   return (
     <div
       className="tree-overlay welcome-overlay"
-      onMouseDown={(e) => {
+      onMouseDown={(e: MouseEvent<HTMLDivElement>) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >

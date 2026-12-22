@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { RefObject } from 'react';
 
-export function useReducedMotion() {
+export function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -15,8 +16,8 @@ export function useReducedMotion() {
   return reduced;
 }
 
-export function useMediaQuery(query) {
-  const get = () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(query).matches : false);
+export function useMediaQuery(query: string): boolean {
+  const get = (): boolean => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(query).matches : false);
   const [matches, setMatches] = useState(get);
   useEffect(() => {
     if (!window.matchMedia) return undefined;
@@ -29,7 +30,7 @@ export function useMediaQuery(query) {
   return matches;
 }
 
-export function useElementSize(ref) {
+export function useElementSize<T extends Element>(ref: RefObject<T>): { width: number; height: number } {
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const el = ref.current;

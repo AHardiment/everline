@@ -1,16 +1,24 @@
-import { useEffect, useRef } from 'react';
-import Icon from './Icons.jsx';
-import { ACCENT_OPTIONS, MOTION_OPTIONS, THEME_OPTIONS } from '../lib/settings.js';
-import { APP_STAGE, APP_VERSION } from '../lib/version.js';
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import Icon from './Icons';
+import { ACCENT_OPTIONS, MOTION_OPTIONS, THEME_OPTIONS } from '../lib/settings';
+import { APP_STAGE, APP_VERSION } from '../lib/version';
+import type { AccentId, MotionId, Settings, ThemeId } from '../lib/types';
 
-export default function SettingsPanel({ open, settings, onChange, onClose }) {
-  const dialogRef = useRef(null);
-  const closeRef = useRef(null);
+export interface SettingsPanelProps {
+  open: boolean;
+  settings: Settings;
+  onChange: (patch: Partial<Settings>) => void;
+  onClose: () => void;
+}
+
+export default function SettingsPanel({ open, settings, onChange, onClose }: SettingsPanelProps) {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return undefined;
     const focusTimer = window.setTimeout(() => closeRef.current?.focus(), 40);
-    const onKey = (e) => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -23,11 +31,11 @@ export default function SettingsPanel({ open, settings, onChange, onClose }) {
     };
   }, [open, onClose]);
 
-  const trapFocus = (e) => {
+  const trapFocus = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return;
     const root = dialogRef.current;
     if (!root) return;
-    const items = [...root.querySelectorAll('button:not([disabled]), input:not([disabled]), a[href]')].filter(
+    const items = [...root.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), a[href]')].filter(
       (el) => el.offsetParent !== null,
     );
     if (!items.length) return;
@@ -47,7 +55,7 @@ export default function SettingsPanel({ open, settings, onChange, onClose }) {
   return (
     <div
       className="tree-overlay settings-overlay"
-      onMouseDown={(e) => {
+      onMouseDown={(e: MouseEvent<HTMLDivElement>) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
@@ -94,7 +102,7 @@ export default function SettingsPanel({ open, settings, onChange, onClose }) {
                     role="radio"
                     aria-checked={active}
                     className={`theme-option ${active ? 'is-active' : ''}`}
-                    onClick={() => onChange({ theme: opt.id })}
+                    onClick={() => onChange({ theme: opt.id as ThemeId })}
                   >
                     <span className={`theme-preview theme-preview--${opt.id}`} aria-hidden="true">
                       <span className="theme-preview__sky" />
@@ -130,10 +138,10 @@ export default function SettingsPanel({ open, settings, onChange, onClose }) {
                     role="radio"
                     aria-checked={active}
                     className={`accent-option ${active ? 'is-active' : ''}`}
-                    onClick={() => onChange({ accent: opt.id })}
+                    onClick={() => onChange({ accent: opt.id as AccentId })}
                     aria-label={`${opt.name} accent`}
                   >
-                    <span className="accent-option__dot" style={{ '--swatch': opt.colour }} aria-hidden="true" />
+                    <span className="accent-option__dot" style={{ '--swatch': opt.colour } as CSSProperties} aria-hidden="true" />
                     <span className="accent-option__name">{opt.name}</span>
                   </button>
                 );
@@ -156,7 +164,7 @@ export default function SettingsPanel({ open, settings, onChange, onClose }) {
                     role="radio"
                     aria-checked={active}
                     className={`motion-option ${active ? 'is-active' : ''}`}
-                    onClick={() => onChange({ motion: opt.id })}
+                    onClick={() => onChange({ motion: opt.id as MotionId })}
                   >
                     {opt.name}
                   </button>

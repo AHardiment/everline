@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { geoEqualEarth, geoGraticule10, geoInterpolate, geoPath } from 'd3-geo';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity } from 'd3-zoom';
-import Icon from '../components/Icons.jsx';
-import { BranchChips, BranchDot, EraChips, SectionMark } from '../components/Ornaments.jsx';
-import { useMediaQuery } from '../lib/hooks.js';
+import type { D3ZoomEvent, ZoomBehavior, ZoomTransform } from 'd3-zoom';
+import type { GeoPermissibleObjects } from 'd3-geo';
+import Icon from '../components/Icons';
+import { BranchChips, BranchDot, EraChips, SectionMark } from '../components/Ornaments';
+import { useMediaQuery } from '../lib/hooks';
 import {
   ERAS,
   YEAR_MAX,
@@ -21,14 +24,15 @@ import {
   peopleById,
   periodLabel,
   placeById,
-} from '../lib/archive.js';
+} from '../lib/archive';
+import type { Person, Place } from '../lib/types';
 
 /* Fixed 1000 × 560 map space. The SVG uses "slice" so the atlas fills any
  * viewport; d3-zoom works in this same coordinate space. */
 const MAP_W = 1000;
 const MAP_H = 560;
-const MAP_CENTER = [476, 286];
-const UK_CENTER = [-3.2, 54.2];
+const MAP_CENTER = [476, 286] as const;
+const UK_CENTER: [number, number] = [-3.2, 54.2];
 const K_UK = 8.6;
 const K_WORLD = 1.08;
 
@@ -40,14 +44,25 @@ const projection = geoEqualEarth().fitExtent(
   { type: 'Sphere' },
 );
 const pathGen = geoPath(projection);
-const spherePath = pathGen({ type: 'Sphere' });
-const graticulePath = pathGen(geoGraticule10());
-const countryPaths = land.features.map((feature, index) => ({
-  d: pathGen(feature),
+/** SVG path text for a GeoJSON object (empty string when nothing is drawn). */
+function renderPath(object: GeoPermissibleObjects): string {
+  return pathGen(object) ?? '';
+}
+/** Projected [x, y] point for a [longitude, latitude] pair. */
+function projectPoint(lonlat: [number, number]): [number, number] {
+  return projection(lonlat) ?? [0, 0];
+}
+const spherePath = renderPath({ type: 'Sphere' });
+const graticulePath = renderPath(geoGraticule10());
+interface CountryFeature {
+  properties?: { name?: string } | null;
+}
+const countryPaths = ((land.features || []) as CountryFeature[]).map((feature, index) => ({
+  d: renderPath(feature as GeoPermissibleObjects),
   name: feature.properties?.name || '',
   index,
 }));
-const worldLabels = [
+const WORLD_LABELS: [string, [number, number]][] = [
   ['NORTH AMERICA', [-102, 45]],
   ['SOUTH AMERICA', [-58, -16]],
   ['EUROPE', [14, 51]],
@@ -55,21 +70,23 @@ const worldLabels = [
   ['ASIA', [92, 45]],
   ['AUSTRALIA', [134, -25]],
   ['NEW ZEALAND', [172, -41]],
-].map(([label, lonlat]) => ({ label, point: projection(lonlat) }));
-const UK_LABEL = { label: 'BRITAIN & IRELAND', point: projection([-5.2, 55.6]) };
+];
+const worldLabels: { label: string; point: [number, number] }[] = WORLD_LABELS.map(([label, lonlat]) => ({ label, point: projectPoint(lonlat) }));
+const UK_LABEL: { label: string; point: [number, number] } = { label: 'BRITAIN & IRELAND', point: projectPoint([-5.2, 55.6]) };
 
 const LENSES = [
   { id: 'births', label: 'Births', icon: 'sparkle', blurb: 'Where lives began' },
   { id: 'deaths', label: 'Deaths', icon: 'pin', blurb: 'Where lives ended' },
   { id: 'journeys', label: 'Journeys', icon: 'route', blurb: 'Birth to death, compared' },
-];
+] as const;
+type LensId = (typeof LENSES)[number]['id'];
 
-function centreTransform(lonlat, k) {
-  const [px, py] = projection(lonlat);
+function centreTransform(lonlat: [number, number], k: number): ZoomTransform {
+  const [px, py] = projectPoint(lonlat);
   return zoomIdentity.translate(MAP_CENTER[0] - k * px, MAP_CENTER[1] - k * py).scale(k);
 }
 
-function dominantBranch(byBranch) {
+function dominantBranch(byBranch: Record<string, number>): string {
   let best = 'archive';
   let bestCount = -1;
   for (const id of ['a', 'b', 'c', 'd', 'archive']) {
@@ -82,10 +99,104 @@ function dominantBranch(byBranch) {
   return best;
 }
 
-function timeWord(era, year) {
+function timeWord(era: string, year: number | null): string {
   if (year != null) return String(year);
   const e = ERAS.find((x) => x.id === era);
   return e && e.id !== 'all' ? e.range : `${YEAR_MIN}—${YEAR_MAX}`;
+}
+
+type SelectPerson = (id: number, opts?: { openProfile?: boolean; focus?: boolean }) => void;
+
+interface AtlasTarget {
+  placeId: string;
+  mode: string;
+  personId?: number | null;
+  nonce: number;
+}
+
+interface AtlasViewProps {
+  selectedId: number | null;
+  onSelect: SelectPerson;
+  branch: string;
+  setBranch: (branch: string) => void;
+  era: string;
+  setEra: (era: string) => void;
+  year: number | null;
+  setYear: (year: number | null) => void;
+  atlasTarget: AtlasTarget | null;
+  profileOpen: boolean;
+}
+
+interface PlaceMetric {
+  id: string;
+  place: Place | undefined;
+  births: number;
+  deaths: number;
+  unique: Set<number>;
+  byBranch: Record<string, number>;
+}
+
+interface PlaceMarker {
+  id: string;
+  place: Place;
+  count: number;
+  births: number;
+  deaths: number;
+  unique: number;
+  branch: string;
+  px: number;
+  py: number;
+}
+
+interface ScreenPlace extends PlaceMarker {
+  kind: 'place';
+  x: number;
+  y: number;
+  r: number;
+  isSelected: boolean;
+}
+
+interface ClusterDraft {
+  kind: 'cluster';
+  key: string;
+  ids: string[];
+  places: Place[];
+  count: number;
+  births: number;
+  deaths: number;
+  sx: number;
+  sy: number;
+  weight: number;
+  branch: string;
+  x: number;
+  y: number;
+}
+
+interface ScreenCluster extends ClusterDraft {
+  r: number;
+  isSelected: boolean;
+  singlePlaceId: string | null;
+}
+
+type ScreenMarker = ScreenPlace | ScreenCluster;
+
+interface Route {
+  key: string;
+  from: Place;
+  to: Place;
+  count: number;
+  byBranch?: Record<string, number>;
+  distance: number;
+  branch: string;
+  d: string;
+}
+
+interface SelectedRoute {
+  key: string;
+  d: string;
+  distance: number;
+  from: Place;
+  to: Place;
 }
 
 export default function AtlasView({
@@ -99,17 +210,17 @@ export default function AtlasView({
   setYear,
   atlasTarget,
   profileOpen,
-}) {
-  const stageRef = useRef(null);
-  const svgRef = useRef(null);
-  const worldRef = useRef(null);
-  const zoomRef = useRef(null);
+}: AtlasViewProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const worldRef = useRef<SVGGElement | null>(null);
+  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const rafRef = useRef(0);
-  const pendingRef = useRef(null);
-  const [transform, setTransform] = useState(() => centreTransform(UK_CENTER, K_UK));
-  const [lens, setLens] = useState('births');
-  const [selectedPlaceId, setSelectedPlaceId] = useState(null);
-  const [hoverMarker, setHoverMarker] = useState(null);
+  const pendingRef = useRef<ZoomTransform | null>(null);
+  const [transform, setTransform] = useState<ZoomTransform>(() => centreTransform(UK_CENTER, K_UK));
+  const [lens, setLens] = useState<LensId>('births');
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const [hoverMarker, setHoverMarker] = useState<ScreenMarker | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [showAllPeople, setShowAllPeople] = useState(false);
   const isMobile = useMediaQuery('(max-width: 860px)');
@@ -118,8 +229,8 @@ export default function AtlasView({
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return undefined;
-    const selection = select(svg);
-    const z = zoom()
+    const selection = select<SVGSVGElement, unknown>(svg);
+    const z = zoom<SVGSVGElement, unknown>()
       .scaleExtent([1, 90])
       .extent(
         [
@@ -133,7 +244,7 @@ export default function AtlasView({
           [MAP_W + 120, MAP_H + 90],
         ],
       )
-      .on('zoom', (event) => {
+      .on('zoom', (event: D3ZoomEvent<SVGSVGElement, unknown>) => {
         if (worldRef.current) worldRef.current.setAttribute('transform', event.transform.toString());
         pendingRef.current = event.transform;
         if (!rafRef.current) {
@@ -154,12 +265,14 @@ export default function AtlasView({
     };
   }, []);
 
-  const applyTransform = useCallback((t) => {
-    if (svgRef.current && zoomRef.current) select(svgRef.current).call(zoomRef.current.transform, t);
+  const applyTransform = useCallback((t: ZoomTransform) => {
+    const svg = svgRef.current;
+    const z = zoomRef.current;
+    if (svg && z) select<SVGSVGElement, unknown>(svg).call(z.transform, t);
   }, []);
 
   const framePlace = useCallback(
-    (place, k = 6.4) => {
+    (place: Place | null | undefined, k = 6.4) => {
       if (!place) return;
       applyTransform(centreTransform([place.lon, place.lat], k));
     },
@@ -168,12 +281,14 @@ export default function AtlasView({
 
   const frameUK = useCallback(() => applyTransform(centreTransform(UK_CENTER, K_UK)), [applyTransform]);
   const frameWorld = useCallback(() => applyTransform(zoomIdentity.translate(0, 0).scale(K_WORLD)), [applyTransform]);
-  const zoomBy = useCallback((factor) => {
-    if (svgRef.current && zoomRef.current) select(svgRef.current).call(zoomRef.current.scaleBy, factor);
+  const zoomBy = useCallback((factor: number) => {
+    const svg = svgRef.current;
+    const z = zoomRef.current;
+    if (svg && z) select<SVGSVGElement, unknown>(svg).call(z.scaleBy, factor);
   }, []);
 
   const handleEra = useCallback(
-    (id) => {
+    (id: string) => {
       setEra(id);
       setYear(null);
     },
@@ -181,18 +296,18 @@ export default function AtlasView({
   );
 
   /* ---------- Shared filtered lives ---------- */
-  const activePeople = useMemo(
+  const activePeople = useMemo<Person[]>(
     () => people.filter((p) => (branch === 'all' || p.branch === branch) && matchesPeriod(p, era, year)),
     [branch, era, year],
   );
 
   /* ---------- Place metrics for the current lens ---------- */
   const metrics = useMemo(() => {
-    const placeMap = new Map();
-    const ensure = (id) => {
+    const placeMap = new Map<string, PlaceMetric>();
+    const ensure = (id: string): PlaceMetric => {
       let m = placeMap.get(id);
       if (!m) {
-        m = { id, place: placeById.get(id), births: 0, deaths: 0, unique: new Set(), byBranch: { a: 0, b: 0, c: 0, d: 0, archive: 0 } };
+        m = { id, place: placeById.get(id), births: 0, deaths: 0, unique: new Set<number>(), byBranch: { a: 0, b: 0, c: 0, d: 0, archive: 0 } };
         placeMap.set(id, m);
       }
       return m;
@@ -209,7 +324,7 @@ export default function AtlasView({
         m.unique.add(p.id);
         m.byBranch[p.branch] += 1;
       } else if (lens === 'journeys') {
-        const ids = new Set([p.bplace, p.dplace].filter(Boolean));
+        const ids = new Set([p.bplace, p.dplace].filter((x): x is string => Boolean(x)));
         for (const id of ids) {
           const m = ensure(id);
           if (p.bplace === id) m.births += 1;
@@ -222,11 +337,12 @@ export default function AtlasView({
     return placeMap;
   }, [activePeople, lens]);
 
-  const markers = useMemo(() => {
-    const list = [];
+  const markers = useMemo<PlaceMarker[]>(() => {
+    const list: PlaceMarker[] = [];
     for (const m of metrics.values()) {
       const count = lens === 'births' ? m.births : lens === 'deaths' ? m.deaths : m.unique.size;
       if (!count || !m.place) continue;
+      const [px, py] = projectPoint([m.place.lon, m.place.lat]);
       list.push({
         id: m.id,
         place: m.place,
@@ -235,8 +351,8 @@ export default function AtlasView({
         deaths: m.deaths,
         unique: m.unique.size,
         branch: dominantBranch(m.byBranch),
-        px: projection([m.place.lon, m.place.lat])[0],
-        py: projection([m.place.lon, m.place.lat])[1],
+        px,
+        py,
       });
     }
     list.sort((a, b) => b.count - a.count || a.place.name.localeCompare(b.place.name));
@@ -244,9 +360,9 @@ export default function AtlasView({
   }, [metrics, lens]);
 
   /* ---------- Route arcs for the journey lens ---------- */
-  const routeData = useMemo(() => {
+  const routeData = useMemo<{ routes: Route[]; both: number; different: number; same: number }>(() => {
     if (lens !== 'journeys') return { routes: [], both: 0, different: 0, same: 0 };
-    const map = new Map();
+    const map = new Map<string, { key: string; from: Place; to: Place; count: number; byBranch: Record<string, number> }>();
     let both = 0;
     let same = 0;
     for (const p of activePeople) {
@@ -256,27 +372,30 @@ export default function AtlasView({
         same += 1;
         continue;
       }
+      const from = placeById.get(p.bplace);
+      const to = placeById.get(p.dplace);
+      if (!from || !to) continue;
       const key = `${p.bplace}>${p.dplace}`;
       let r = map.get(key);
       if (!r) {
-        r = { key, from: placeById.get(p.bplace), to: placeById.get(p.dplace), count: 0, byBranch: { a: 0, b: 0, c: 0, d: 0, archive: 0 } };
+        r = { key, from, to, count: 0, byBranch: { a: 0, b: 0, c: 0, d: 0, archive: 0 } };
         map.set(key, r);
       }
       r.count += 1;
       r.byBranch[p.branch] += 1;
     }
-    const routes = [...map.values()]
+    const routes: Route[] = [...map.values()]
       .map((r) => {
-        const fromLonLat = [r.from.lon, r.from.lat];
-        const toLonLat = [r.to.lon, r.to.lat];
+        const fromLonLat: [number, number] = [r.from.lon, r.from.lat];
+        const toLonLat: [number, number] = [r.to.lon, r.to.lat];
         const interp = geoInterpolate(fromLonLat, toLonLat);
         const coords = Array.from({ length: 25 }, (_, i) => interp(i / 24));
-        const distance = distanceKm(r.from, r.to);
+        const distance = distanceKm(r.from, r.to) ?? 0;
         return {
           ...r,
           distance,
           branch: dominantBranch(r.byBranch),
-          d: pathGen({ type: 'LineString', coordinates: coords }) || '',
+          d: renderPath({ type: 'LineString', coordinates: coords }),
         };
       })
       .filter((r) => r.d)
@@ -286,16 +405,17 @@ export default function AtlasView({
 
   const selectedPerson = selectedId != null ? peopleById.get(selectedId) : null;
 
-  const selectedRoute = useMemo(() => {
+  const selectedRoute = useMemo<SelectedRoute | null>(() => {
     if (lens !== 'journeys' || !selectedPerson?.bplace || !selectedPerson?.dplace || selectedPerson.bplace === selectedPerson.dplace) return null;
     const from = placeById.get(selectedPerson.bplace);
     const to = placeById.get(selectedPerson.dplace);
+    if (!from || !to) return null;
     const interp = geoInterpolate([from.lon, from.lat], [to.lon, to.lat]);
     const coords = Array.from({ length: 25 }, (_, i) => interp(i / 24));
-    return { key: `sel>${selectedPerson.id}`, d: pathGen({ type: 'LineString', coordinates: coords }) || '', distance: distanceKm(from, to), from, to };
+    return { key: `sel>${selectedPerson.id}`, d: renderPath({ type: 'LineString', coordinates: coords }), distance: distanceKm(from, to) ?? 0, from, to };
   }, [lens, selectedPerson]);
 
-  const visibleRoutes = useMemo(() => {
+  const visibleRoutes = useMemo<Route[]>(() => {
     const top = routeData.routes.slice(0, 95);
     if (selectedRoute && !top.some((r) => r.from.id === selectedRoute.from.id && r.to.id === selectedRoute.to.id)) top.push({ ...selectedRoute, count: 1, branch: selectedPerson?.branch || 'archive' });
     return top;
@@ -320,9 +440,9 @@ export default function AtlasView({
   }, [selectedPlaceId, lens, branch, era, year]);
 
   /* ---------- Screen-space markers and clusters ---------- */
-  const screen = useMemo(() => {
+  const screen = useMemo<{ list: ScreenMarker[]; labelIds: Set<string> }>(() => {
     const { k, x: tx, y: ty } = transform;
-    const visible = [];
+    const visible: (PlaceMarker & { x: number; y: number })[] = [];
     for (const m of markers) {
       const x = tx + k * m.px;
       const y = ty + k * m.py;
@@ -330,14 +450,14 @@ export default function AtlasView({
       visible.push({ ...m, x, y });
     }
     if (k >= 2.25) {
-      const list = visible.map((m) => ({ ...m, kind: 'place', r: Math.min(10.8, 2.5 + Math.sqrt(m.count) * 0.98), isSelected: m.id === selectedPlaceId }));
+      const list: ScreenPlace[] = visible.map((m) => ({ ...m, kind: 'place', r: Math.min(10.8, 2.5 + Math.sqrt(m.count) * 0.98), isSelected: m.id === selectedPlaceId }));
       // Thin the labels: at country scale only the busiest places get a name,
       // and each new label must clear the ones already placed.
-      const labelIds = new Set();
+      const labelIds = new Set<string>();
       if (!isMobile) {
         const minCount = k >= 14 ? 12 : k >= 6 ? 22 : 16;
         const maxLabels = k >= 14 ? 26 : k >= 6 ? 11 : 7;
-        const placed = [];
+        const placed: { x: number; y: number; w: number }[] = [];
         const ranked = list
           .filter((m) => m.count >= minCount && !m.isSelected)
           .sort((a, b) => b.count - a.count || a.place.name.localeCompare(b.place.name));
@@ -353,9 +473,9 @@ export default function AtlasView({
       return { list, labelIds };
     }
     // At world scale, merge nearby places into legible clusters.
-    const clusters = [];
+    const clusters: ClusterDraft[] = [];
     for (const m of visible) {
-      let target = null;
+      let target: ClusterDraft | null = null;
       for (const c of clusters) {
         if (Math.hypot(c.x - m.x, c.y - m.y) < 30) {
           target = c;
@@ -375,7 +495,7 @@ export default function AtlasView({
       target.sx += m.x * m.count;
       target.sy += m.y * m.count;
     }
-    const clusterList = clusters.map((c) => {
+    const clusterList: ScreenCluster[] = clusters.map((c) => {
       const x = c.weight ? c.sx / c.weight : c.x;
       const y = c.weight ? c.sy / c.weight : c.y;
       return {
@@ -383,7 +503,7 @@ export default function AtlasView({
         x,
         y,
         r: Math.min(15, 4 + Math.sqrt(c.count) * 0.72),
-        isSelected: c.ids.includes(selectedPlaceId),
+        isSelected: selectedPlaceId != null && c.ids.includes(selectedPlaceId),
         singlePlaceId: c.ids.length === 1 ? c.ids[0] : null,
         branch: dominantBranch(
           c.ids.reduce(
@@ -392,15 +512,15 @@ export default function AtlasView({
               if (b) for (const key of Object.keys(acc)) acc[key] += b[key] || 0;
               return acc;
             },
-            { a: 0, b: 0, c: 0, d: 0, archive: 0 },
+            { a: 0, b: 0, c: 0, d: 0, archive: 0 } as Record<string, number>,
           ),
         ),
       };
     });
-    return { list: clusterList, labelIds: new Set() };
+    return { list: clusterList, labelIds: new Set<string>() };
   }, [markers, transform, selectedPlaceId, metrics, isMobile]);
 
-  const selectedMarker = useMemo(() => {
+  const selectedMarker = useMemo<(PlaceMarker & { x: number; y: number }) | null>(() => {
     // Use the selected marker from clusters too, so a selected place can anchor the tooltip.
     if (!selectedPlaceId) return null;
     const raw = markers.find((m) => m.id === selectedPlaceId);
@@ -423,7 +543,7 @@ export default function AtlasView({
     // so "born here" and "died here" stay true in every lens.
     let births = 0;
     let deaths = 0;
-    const byBranch = { a: 0, b: 0, c: 0, d: 0, archive: 0 };
+    const byBranch: Record<string, number> = { a: 0, b: 0, c: 0, d: 0, archive: 0 };
     for (const p of activePeople) {
       const born = p.bplace === selectedPlaceId;
       const died = p.dplace === selectedPlaceId;
@@ -438,7 +558,7 @@ export default function AtlasView({
   const placedDeaths = useMemo(() => activePeople.filter((p) => p.dplace).length, [activePeople]);
 
   const handleMarkerClick = useCallback(
-    (m) => {
+    (m: ScreenMarker) => {
       if (m.kind === 'cluster' && m.ids.length > 1) {
         // Zoom to the weighted screen centre, converted back to map space.
         const wx = (m.x - transform.x) / transform.k;
@@ -456,7 +576,8 @@ export default function AtlasView({
   const k = transform.k;
   const initialPlaceLimit = isMobile ? 40 : 9;
   const showWorldLabels = k < 2.8;
-  const lensInfo = LENSES.find((l) => l.id === lens);
+  const lensInfo = LENSES.find((l) => l.id === lens) ?? LENSES[0];
+  const regionLabels: { label: string; point: [number, number] }[] = showWorldLabels ? (k > 4.2 ? [...worldLabels, UK_LABEL] : worldLabels) : [];
 
   return (
     <main className={`view atlas-view ${profileOpen ? 'has-panel' : ''}`}>
@@ -535,20 +656,18 @@ export default function AtlasView({
                   })
                 : null}
 
-              {showWorldLabels
-                ? [...worldLabels, k > 4.2 ? UK_LABEL : null].filter(Boolean).map((l) => (
-                    <text
-                      key={l.label}
-                      x={l.point[0]}
-                      y={l.point[1]}
-                      textAnchor="middle"
-                      className="atlas-region-label"
-                      style={{ fontSize: `${10.5 / k}px`, letterSpacing: `${1.8 / k}px` }}
-                    >
-                      {l.label}
-                    </text>
-                  ))
-                : null}
+              {regionLabels.map((l) => (
+                <text
+                  key={l.label}
+                  x={l.point[0]}
+                  y={l.point[1]}
+                  textAnchor="middle"
+                  className="atlas-region-label"
+                  style={{ fontSize: `${10.5 / k}px`, letterSpacing: `${1.8 / k}px` }}
+                >
+                  {l.label}
+                </text>
+              ))}
             </g>
           </g>
 
@@ -637,7 +756,7 @@ export default function AtlasView({
           <h1>
             Where their lives <em>took place.</em>
           </h1>
-          <p>Births, deaths and the distance between them, drawn from {num(meta.mappedPlaces)} mapped places at town, county and country level.</p>
+          <p>Births, deaths and the distance between them, drawn from {num(meta.mappedPlaces ?? 0)} mapped places at town, county and country level.</p>
         </header>
 
         <aside className={`control-panel atlas-panel ${panelOpen ? 'is-open' : ''}`} aria-label="Atlas controls">
@@ -765,7 +884,7 @@ export default function AtlasView({
                 .filter(([, c]) => c > 0)
                 .sort((a, b) => b[1] - a[1])
                 .map(([id, c]) => (
-                  <span key={id} style={{ '--bar': branchById[id].colour }}>
+                  <span key={id} style={{ '--bar': branchById[id].colour } as CSSProperties}>
                     <BranchDot branch={id} size={6} />
                     {branchName(id)} <em>{c}</em>
                   </span>
@@ -789,6 +908,8 @@ export default function AtlasView({
                           : null
                         : lens === 'deaths'
                           ? p.bplace
+                            ? placeById.get(p.bplace)
+                            : null
                           : null;
                     const counterpartId = lens === 'journeys' ? (p.bplace === selectedPlaceId ? p.dplace : p.bplace) : null;
                     const other = counterpart || (counterpartId ? placeById.get(counterpartId) : null);
@@ -846,6 +967,6 @@ export default function AtlasView({
   );
 }
 
-function centreTransformPoints(x, y, k) {
+function centreTransformPoints(x: number, y: number, k: number): ZoomTransform {
   return zoomIdentity.translate(MAP_CENTER[0] - k * x, MAP_CENTER[1] - k * y).scale(k);
 }
