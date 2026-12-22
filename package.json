@@ -1,0 +1,40 @@
+{
+  "name": "everline",
+  "productName": "Everline",
+  "private": true,
+  "version": "0.1.5",
+  "beta": true,
+  "type": "module",
+  "description": "Everline: an interactive constellation, atlas and timeline of a fictional family history — web and desktop.",
+  "license": "MIT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "start": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "data": "node scripts/build-demo-data.mjs",
+    "lint": "eslint .",
+    "electron:dev": "node scripts/electron-dev.mjs",
+    "electron:start": "vite build && electron ."
+  },
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.1.0",
+    "@fontsource/manrope": "^5.1.0",
+    "d3-geo": "^3.1.1",
+    "d3-selection": "^3.0.0",
+    "d3-zoom": "^3.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "vite": "^8.4.5"
+  }
+}

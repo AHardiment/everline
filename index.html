@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070f" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws://127.0.0.1:5173 http://127.0.0.1:5173; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./logo.svg" />
+    <meta
+      name="description"
+      content="Everline: an interactive constellation, atlas and timeline of a family history, with CSV and GEDCOM import and a record editor."
+    />
+    <title>Everline — a living family constellation</title>
+    <script>
+      // Apply saved display settings before first paint so the wrong theme never flashes.
+      (function () {
+        try {
+          var raw = JSON.parse(localStorage.getItem('everline.settings') || '{}');
+          var mqLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+          var mqReduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          var theme = raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : (raw.theme === 'system' && mqLight ? 'light' : raw.theme === 'system' ? 'dark' : 'dark');
+          var accent = ['gold', 'rose', 'violet', 'sage'].indexOf(raw.accent) >= 0 ? raw.accent : 'gold';
+          var motion = raw.motion === 'reduced' || (raw.motion !== 'full' && raw.motion !== 'reduced' && mqReduce) ? 'reduce' : 'full';
+          var root = document.documentElement;
+          root.dataset.theme = theme;
+          root.dataset.themeSetting = raw.theme === 'light' || raw.theme === 'system' || raw.theme === 'dark' ? raw.theme : 'dark';
+          root.dataset.accent = accent;
+          root.dataset.motion = motion;
+          if (theme === 'light') {
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#f3eee4');
+          }
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.dataset.accent = 'gold';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>This experience needs JavaScript. Everline is an interactive constellation, atlas, timeline and storybook of a family history.</noscript>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

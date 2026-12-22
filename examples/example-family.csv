@@ -1,0 +1,21 @@
+﻿id,name,birth_surname,birth_year,death_year,birth_date,death_date,birth_place,death_place,birth_lat,birth_lon,death_lat,death_lon,relation,living,group,direct,side,father,mother,father_id,mother_id
+p001,Arthur James Ashby,,1890,1968,14 Mar 1890,2 Nov 1968,Halifax West Yorkshire England,Halifax West Yorkshire England,53.7254,-1.8639,53.7254,-1.8639,Paternal great-grandfather,no,Ashby of Halifax,yes,Ashby,,,,
+p002,Edith Mary Ashby,Hollins,1893,1975,9 Jul 1893,21 Jan 1975,Leeds West Yorkshire England,Halifax West Yorkshire England,53.8008,-1.5491,53.7254,-1.8639,Paternal great-grandmother,no,Hollins of Leeds,yes,Hollins,,,,
+p003,Walter Arthur Ashby,,1916,1994,3 Feb 1916,17 Sep 1994,Halifax West Yorkshire England,Bradford West Yorkshire England,53.7254,-1.8639,53.796,-1.7594,Paternal grandfather,no,Ashby of Halifax,yes,Ashby,Arthur James Ashby,Edith Mary Ashby,p001,p002
+p004,Margaret Ellen Ashby,Shaw,1919,2001,28 May 1919,6 Dec 2001,Bradford West Yorkshire England,Halifax West Yorkshire England,53.796,-1.7594,53.7254,-1.8639,Paternal grandmother,no,Ashby of Halifax,yes,Shaw,,,,
+p005,Ruth Edith Beckett,Ashby,1920,2010,11 Oct 1920,4 Mar 2010,Halifax West Yorkshire England,York North Yorkshire England,53.7254,-1.8639,53.96,-1.0873,Paternal great-aunt,no,Ashby of Halifax,yes,Ashby,Arthur James Ashby,Edith Mary Ashby,p001,p002
+p006,Harold Frank Beckett,,1918,2003,22 Apr 1918,15 Aug 2003,York North Yorkshire England,York North Yorkshire England,53.96,-1.0873,53.96,-1.0873,Spouse of great-aunt,no,Beckett of York,no,Beckett,,,,
+p007,Kenneth Walter Ashby,,1944,2014,7 Jun 1944,30 Dec 2014,Halifax West Yorkshire England,Halifax West Yorkshire England,53.7254,-1.8639,53.7254,-1.8639,Father,no,Ashby of Halifax,yes,Ashby,Walter Arthur Ashby,Margaret Ellen Ashby,p003,p004
+p008,Susan Diane Ashby,Mercer,1947,,19 Sep 1947,,Sheffield South Yorkshire England,,53.3811,-1.4701,,,Mother,yes,Ashby of Halifax,yes,,,,,
+p009,Peter John Beckett,,1948,,2 Jan 1948,,York North Yorkshire England,,,,,,First cousin once removed,yes,Beckett of York,no,Beckett,Harold Frank Beckett,Ruth Edith Beckett,p006,p005
+p010,Carol Anne Beckett,Pemberton,1950,,5 Nov 1950,,Leeds West Yorkshire England,,,,,,Spouse of first cousin once removed,yes,Beckett of York,no,Pemberton,,,,
+p011,Andrew Kenneth Ashby,,1971,,26 Aug 1971,,Halifax West Yorkshire England,,,,,,Self,yes,Ashby of Halifax,yes,Ashby,Kenneth Walter Ashby,Susan Diane Ashby,p007,p008
+p012,Nicola Jane Ashby,Fenwick,1973,,12 Feb 1973,,,Halifax West Yorkshire England,,,53.7254,-1.8639,Partner,yes,Ashby of Halifax,yes,,,,,
+p013,Claire Louise Ashby,,1974,,8 Oct 1974,,Halifax West Yorkshire England,,,,,,Sister,yes,Ashby of Halifax,yes,Ashby,Kenneth Walter Ashby,Susan Diane Ashby,p007,p008
+p014,Daniel Mark Osborne,,1972,,30 Mar 1972,,,Leeds West Yorkshire England,,,53.8008,-1.5491,Partner of sister,yes,Osborne of Leeds,no,,,,,
+p015,Sarah Jane Beckett,,1975,,17 Dec 1975,,York North Yorkshire England,,,,,,Second cousin,yes,Beckett of York,no,Beckett,Peter John Beckett,Carol Anne Beckett,p009,p010
+p016,Thomas Peter Beckett,,1978,,3 Jul 1978,,Manchester Greater Manchester England,,53.4808,-2.2426,,,Second cousin,yes,Beckett of York,no,Beckett,Peter John Beckett,Carol Anne Beckett,p009,p010
+p017,Mia Rose Ashby,,2005,,21 May 2005,,Halifax West Yorkshire England,,,,,,Daughter,yes,Ashby of Halifax,yes,Ashby,Andrew Kenneth Ashby,Nicola Jane Ashby,p011,p012
+p018,Oliver James Ashby,,2008,,9 Jan 2008,,Halifax West Yorkshire England,,,,,,Son,yes,Ashby of Halifax,yes,Ashby,Andrew Kenneth Ashby,Nicola Jane Ashby,p011,p012
+p019,George Henry Ashby,,1895,1917,1 Aug 1895,20 Nov 1917,Halifax West Yorkshire England,Sheffield South Yorkshire England,53.7254,-1.8639,53.3811,-1.4701,Great-great-uncle,no,Ashby of Halifax,no,Ashby,,,,
+p020,Annie Ashby,,1922,1923,15 Apr 1922,2 Sep 1923,Halifax West Yorkshire England,Halifax West Yorkshire England,53.7254,-1.8639,53.7254,-1.8639,Great-aunt who died in infancy,no,Ashby of Halifax,no,Ashby,Arthur James Ashby,Edith Mary Ashby,p001,p002

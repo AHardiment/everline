@@ -1,0 +1,26 @@
+# Dependencies and build output
+node_modules/
+dist/
+release/
+*.log
+npm-debug.log*
+
+# Private family data files are never published. Only the made-up example tree is public.
+*.csv
+*.ged
+*.gedcom
+!examples/example-family.csv
+
+# Local tooling and attachments
+.freebuff/
+.cloud-attachments/
+.DS_Store
+Thumbs.db
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Private family source files are never published.
+The family atlas*.html

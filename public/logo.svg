@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Everline">
+  <defs>
+    <radialGradient id="fa-bg" cx="50%" cy="36%" r="80%">
+      <stop offset="0" stop-color="#1b2a58"/>
+      <stop offset="0.52" stop-color="#0b1226"/>
+      <stop offset="1" stop-color="#05070f"/>
+    </radialGradient>
+    <linearGradient id="fa-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7dca5"/>
+      <stop offset="0.55" stop-color="#e8b56a"/>
+      <stop offset="1" stop-color="#c98a4a"/>
+    </linearGradient>
+    <radialGradient id="fa-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#e8b56a" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#e8b56a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="fa-halo-top" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f7dca5" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#f7dca5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="116" fill="url(#fa-bg)"/>
+  <rect x="14" y="14" width="484" height="484" rx="104" fill="none" stroke="#e8b56a" stroke-opacity=".3" stroke-width="2"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#e8b56a" stroke-opacity=".09"/>
+  <circle cx="256" cy="256" r="152" fill="none" stroke="#e8b56a" stroke-opacity=".06"/>
+
+  <!-- roots -->
+  <g fill="none" stroke="url(#fa-gold)" stroke-width="2.2" stroke-linecap="round" opacity=".5">
+    <path d="M256 392 C 248 418 230 434 202 446"/>
+    <path d="M256 392 C 256 420 256 440 256 460"/>
+    <path d="M256 392 C 264 418 282 434 310 446"/>
+    <path d="M230 434 C 218 440 208 446 196 452" opacity=".6"/>
+    <path d="M282 434 C 294 440 304 446 316 452" opacity=".6"/>
+  </g>
+  <g fill="#e8b56a" opacity=".75">
+    <circle cx="202" cy="446" r="3"/>
+    <circle cx="256" cy="460" r="3.2"/>
+    <circle cx="310" cy="446" r="3"/>
+  </g>
+
+  <!-- trunk and branches -->
+  <g fill="none" stroke="url(#fa-gold)" stroke-width="2.6" stroke-linecap="round">
+    <path d="M256 392 C 253 358 255 328 256 292" opacity=".85"/>
+    <path d="M256 292 C 234 276 210 254 188 224" opacity=".8"/>
+    <path d="M256 292 C 278 276 302 254 324 224" opacity=".8"/>
+    <path d="M256 292 C 252 240 252 190 256 100" opacity=".7"/>
+    <path d="M188 224 C 174 200 156 176 138 152" opacity=".7"/>
+    <path d="M188 224 C 200 190 208 160 212 136" opacity=".7"/>
+    <path d="M324 224 C 338 200 356 178 374 154" opacity=".7"/>
+    <path d="M324 224 C 312 190 304 160 300 136" opacity=".7"/>
+    <path d="M212 136 C 224 116 240 104 256 100" opacity=".55"/>
+    <path d="M300 136 C 288 116 272 104 256 100" opacity=".55"/>
+  </g>
+  <g fill="none" stroke="#8e93b8" stroke-width="1.6" stroke-linecap="round" opacity=".45">
+    <path d="M256 312 C 232 314 200 310 164 298"/>
+    <path d="M256 312 C 280 314 312 310 348 298"/>
+    <path d="M164 298 C 140 290 118 280 104 266"/>
+    <path d="M348 298 C 372 290 394 280 408 266"/>
+  </g>
+
+  <!-- nodes -->
+  <circle cx="256" cy="292" r="46" fill="url(#fa-halo)"/>
+  <circle cx="256" cy="100" r="34" fill="url(#fa-halo-top)"/>
+
+  <g fill="#e8b56a">
+    <circle cx="188" cy="224" r="12" fill="#e17c5b"/>
+    <circle cx="324" cy="224" r="12" fill="#79a7ff"/>
+    <circle cx="138" cy="152" r="8.5" fill="#f7dca5"/>
+    <circle cx="212" cy="136" r="8" fill="#6fd1bd"/>
+    <circle cx="300" cy="136" r="8" fill="#79a7ff"/>
+    <circle cx="374" cy="154" r="8.5" fill="#e17c5b"/>
+    <circle cx="164" cy="298" r="5.5" fill="#8e93b8"/>
+    <circle cx="348" cy="298" r="5.5" fill="#8e93b8"/>
+    <circle cx="104" cy="266" r="4.5" fill="#8e93b8"/>
+    <circle cx="408" cy="266" r="4.5" fill="#8e93b8"/>
+  </g>
+
+  <!-- ring around the main hub and the crown star -->
+  <g fill="none" stroke="#e8b56a" stroke-opacity=".45">
+    <circle cx="256" cy="292" r="22" stroke-width="1.6"/>
+    <circle cx="256" cy="292" r="36" stroke-width="1.2" stroke-opacity=".22"/>
+  </g>
+
+  <!-- crown stars -->
+  <circle cx="256" cy="292" r="15" fill="#f7dca5"/>
+  <circle cx="256" cy="292" r="7" fill="#fff6e3"/>
+  <g transform="translate(256 100)">
+    <path d="M0 -30 C 3 -11 11 -3 30 0 C 11 3 3 11 0 30 C -3 11 -11 3 -30 0 C -11 -3 -3 -11 0 -30Z" fill="url(#fa-gold)"/>
+    <circle r="6.5" fill="#fff6e3"/>
+  </g>
+
+  <!-- distant stars -->
+  <g fill="#cfd4ec">
+    <circle cx="96" cy="112" r="2.4" opacity=".6"/>
+    <circle cx="424" cy="104" r="2.8" opacity=".55"/>
+    <circle cx="428" cy="336" r="2.2" opacity=".45"/>
+    <circle cx="84" cy="356" r="2.6" opacity=".45"/>
+    <circle cx="372" cy="72" r="2" opacity=".5"/>
+    <circle cx="148" cy="76" r="2" opacity=".45"/>
+    <circle cx="256" cy="420" r="2" opacity=".35"/>
+    <circle cx="330" cy="396" r="2.2" opacity=".35"/>
+    <circle cx="180" cy="398" r="2.2" opacity=".35"/>
+  </g>
+</svg>
