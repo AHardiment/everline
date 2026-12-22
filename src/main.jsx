@@ -14,7 +14,18 @@ import { hydrateArchive } from './lib/archive.js';
 import { initSettings } from './lib/settings.js';
 import { ORIGINAL_ID, ORIGINAL_NAME, getActiveTree, getBuiltinData, takeFlash } from './lib/treeStore.js';
 
+function markDesktopShell() {
+  // The Electron window has no system title bar on macOS; CSS uses these
+  // classes to reserve space for the traffic lights and to drag the window.
+  const ua = navigator.userAgent || '';
+  if (!/Electron/i.test(ua)) return;
+  const root = document.documentElement;
+  root.classList.add('is-electron');
+  if (/Mac/i.test(navigator.platform || ua)) root.classList.add('is-electron-mac');
+}
+
 async function boot() {
+  markDesktopShell();
   initSettings();
   let active;
   try {

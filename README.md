@@ -86,6 +86,7 @@ Open **http://127.0.0.1:5173/**.
 | `npm run lint` | Check all source, Electron files and scripts with ESLint |
 | `npm run electron:dev` | Start Vite, then open the desktop window on it |
 | `npm run electron:start` | Build, then open the production bundle in Electron |
+| `npm run package` | Build a desktop app for this platform into `release/` |
 | `npm run data` | Rebuild the fictional demo dataset in `src/data/archive.json` |
 
 ### Desktop app (Electron)
@@ -99,6 +100,8 @@ npm run electron:start  # build, then run the production window
 
 Add `FA_SMOKE=1` before `npm run electron:start` (or `electron .`) to load the window hidden, check that it rendered, print a one-line result and exit — useful for CI.
 
+The window title shows the version from `package.json` (for example `Everline 0.1.5 · Beta`). On macOS the window has no grey system title bar: the app's own top bar fills the top of the window, the traffic-light buttons sit inset on the left, and the empty part of the top bar drags the window. The app icon follows the macOS icon grid (artwork with a transparent margin inside a 1024 px canvas), built from `public/logo.svg` into `build/icon.png`, `build/icon.icns` and `build/icon.ico`.
+
 The desktop window is locked down:
 
 - `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity: true`, `webviewTag: false`.
@@ -109,7 +112,21 @@ The desktop window is locked down:
 
 Why Electron and not Rust? The app is already HTML, CSS, React and WebGL. Electron reuses that code with no rewrite. A Rust shell (Tauri) would need a separate Rust toolchain and may render WebGL differently on each platform.
 
-No installer or auto-update is set up yet; `npm run electron:start` runs the app from source.
+### Packaging and releases
+
+`npm run package` runs `scripts/package.mjs`, which calls the `@electron/packager` Node API and writes `release/Everline-<platform>-<arch>/` (`Everline.app` on macOS, `Everline.exe` on Windows). The version comes from `package.json` in one place: the packaging script, the window title, the top bar badge, the welcome dialog and the Settings About block all read the same value.
+
+The **Release** GitHub Actions workflow (`.github/workflows/release.yml`) runs when a version tag such as `v0.1.5` is pushed:
+
+1. **Build** jobs run on macOS and Windows: install, lint, build, package, zip with a platform-specific step (`ditto` on macOS, `Compress-Archive` in PowerShell on Windows), then upload a workflow artifact. Build jobs never touch releases.
+2. **Publish GitHub release** waits for every build job (`needs: build`), downloads the artifacts, creates the release as a pre-release only if it is missing, then uploads all zips with `--clobber`.
+
+```bash
+git tag v0.1.5
+git push origin v0.1.5
+```
+
+The release assets are `Everline-macos-arm64.zip`, `Everline-macos-x64.zip` and `Everline-windows-x64.zip`. The builds are not code-signed or notarised, so macOS may ask you to confirm the first launch (right-click the app, then **Open**).
 
 ## What is in the app
 

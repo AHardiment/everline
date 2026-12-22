@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**', 'public/**', 'build/**', 'release/**', '.freebuff/**', '.cloud-attachments/**'],
+    ignores: ['dist/**', 'node_modules/**', 'public/**', 'build/**', 'release/**', 'vendor/**', '.freebuff/**', '.cloud-attachments/**'],
   },
   js.configs.recommended,
   {

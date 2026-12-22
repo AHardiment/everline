@@ -23,6 +23,8 @@ const ICON_PATH = path.join(__dirname, '..', 'build', 'icon.png');
 const PKG = require('../package.json');
 const APP_VERSION = PKG.version;
 const APP_STAGE = PKG.beta ? 'Beta' : '';
+const WINDOW_TITLE = `Everline ${APP_VERSION}${APP_STAGE ? ` · ${APP_STAGE}` : ''}`;
+app.setName('Everline');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -154,15 +156,19 @@ function runSmokeTest(win) {
 }
 
 function createWindow() {
+  const isMac = process.platform === 'darwin';
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 900,
     minHeight: 600,
-    title: 'Everline',
+    title: WINDOW_TITLE,
     backgroundColor: '#05070f',
     icon: ICON_PATH,
-    autoHideMenuBar: process.platform !== 'darwin',
+    // On macOS the window controls sit inset over the app's own top bar, so
+    // there is no grey system title bar. The top bar becomes the drag handle.
+    ...(isMac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 22, y: 29 } } : {}),
+    autoHideMenuBar: !isMac,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

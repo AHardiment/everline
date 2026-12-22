@@ -16,7 +16,11 @@
     "data": "node scripts/build-demo-data.mjs",
     "lint": "eslint .",
     "electron:dev": "node scripts/electron-dev.mjs",
-    "electron:start": "vite build && electron ."
+    "electron:start": "vite build && electron .",
+    "package": "node scripts/package.mjs"
+  },
+  "overrides": {
+    "plist": "file:./vendor/plist"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.1.0",
@@ -29,12 +33,14 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@eslint/js": "^10.0.1",
     "@vitejs/plugin-react": "^6.4.0",
     "electron": "^45.8.2",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.1",
+    "plist-real": "npm:plist@^6.0.1",
     "vite": "^8.4.5"
   }
 }
