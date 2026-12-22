@@ -1,5 +1,5 @@
 import { Wordmark } from './Ornaments.jsx';
-import { YEAR_MAX, YEAR_MIN, meta, num } from '../lib/archive.js';
+import { YEAR_MAX, YEAR_MIN, meta, num, stories } from '../lib/archive.js';
 import { APP_STAGE, APP_VERSION } from '../lib/version.js';
 
 export default function SiteFooter() {
@@ -27,7 +27,7 @@ export default function SiteFooter() {
         <a href="#/atlas">Atlas</a>
         <a href="#/timeline">Timeline</a>
         <a href="#/people">People</a>
-        <a href="#/stories">Stories</a>
+        {stories.length ? <a href="#/stories">Stories</a> : null}
       </nav>
       <div className="site-footer__notes">
         <p>Places are shown at town, county and country level. Street addresses from the source are not exposed.</p>

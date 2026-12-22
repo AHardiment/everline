@@ -12,7 +12,7 @@ import AtlasView from './views/AtlasView.jsx';
 import TimelineView from './views/TimelineView.jsx';
 import PeopleView from './views/PeopleView.jsx';
 import StoriesView from './views/StoriesView.jsx';
-import { branches, people, peopleById, placeById } from './lib/archive.js';
+import { branches, people, peopleById, placeById, stories } from './lib/archive.js';
 import { updatePersonRecord } from './lib/csv.js';
 import WelcomeDialog, { markWelcomeSeen, shouldShowWelcome } from './components/WelcomeDialog.jsx';
 import {
@@ -106,10 +106,16 @@ export default function App({ activeTree, initialFlash = '' }) {
 
   const navigate = useCallback((next) => {
     if (!VIEW_IDS.includes(next)) return;
-    const target = next === 'home' ? '#/' : `#/${next}`;
+    // Uploaded trees have no written stories. Send the Stories route to People.
+    const dest = next === 'stories' && !stories.length ? 'people' : next;
+    const target = dest === 'home' ? '#/' : `#/${dest}`;
     if (window.location.hash !== target) window.location.hash = target;
-    setView(next);
+    setView(dest);
   }, []);
+
+  useEffect(() => {
+    if (view === 'stories' && !stories.length) navigate('people');
+  }, [view, navigate]);
 
   const selectPerson = useCallback((id, opts = {}) => {
     if (id == null || !peopleById.has(id)) return;

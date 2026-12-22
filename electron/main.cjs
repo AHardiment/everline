@@ -209,6 +209,59 @@ function createWindow() {
   return win;
 }
 
+// The default macOS menu takes its first label from the Electron binary, which
+// reads "Electron" in development. This menu names the app correctly in both
+// development and packaged builds.
+function buildMenu() {
+  const template = [
+    {
+      label: 'Everline',
+      submenu: [
+        { label: 'About Everline', role: 'about' },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide', label: 'Hide Everline' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { role: 'quit', label: 'Quit Everline' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -232,7 +285,7 @@ if (!gotLock) {
           : 'A living family constellation.',
       });
     }
-    if (process.platform === 'darwin' && app.dock && !isDev && !SMOKE) {
+    if (process.platform === 'darwin' && app.dock && !SMOKE) {
       try {
         app.dock.setIcon(ICON_PATH);
       } catch {
@@ -241,7 +294,8 @@ if (!gotLock) {
     }
     if (!isDev) serveBundle();
     hardenSession();
-    if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+    if (process.platform === 'darwin') buildMenu();
+    else Menu.setApplicationMenu(null);
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

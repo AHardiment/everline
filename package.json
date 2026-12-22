@@ -17,10 +17,11 @@
     "lint": "eslint .",
     "electron:dev": "node scripts/electron-dev.mjs",
     "electron:start": "vite build && electron .",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "postinstall": "node scripts/fix-plist-imports.mjs"
   },
   "overrides": {
-    "plist": "file:./vendor/plist"
+    "plist": "^6.0.1"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.1.0",
@@ -40,7 +41,6 @@
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.1",
-    "plist-real": "npm:plist@^6.0.1",
     "vite": "^8.4.5"
   }
 }

@@ -1,6 +1,6 @@
 import Icon from './Icons.jsx';
 import { Wordmark } from './Ornaments.jsx';
-import { periodLabel } from '../lib/archive.js';
+import { periodLabel, stories } from '../lib/archive.js';
 
 export const VIEWS = [
   { id: 'constellation', label: 'Constellation', icon: 'constellation', href: '#/constellation' },
@@ -12,7 +12,10 @@ export const VIEWS = [
 
 export default function TopBar({ view, era, year, onSearch, onClearPeriod, activeTree, onOpenTrees, onOpenSettings, settingsOpen = false }) {
   const periodActive = year != null || (era && era !== 'all');
-  const mobileNav = [{ id: 'home', label: 'Home', icon: 'home', href: '#/' }, ...VIEWS];
+  // Stories belong to the built-in archive. Uploaded trees have none, so the
+  // Stories tab is hidden for them instead of opening an empty page.
+  const views = stories.length ? VIEWS : VIEWS.filter((v) => v.id !== 'stories');
+  const mobileNav = [{ id: 'home', label: 'Home', icon: 'home', href: '#/' }, ...views];
   const customTree = activeTree && !activeTree.builtin;
   return (
     <>
@@ -21,7 +24,7 @@ export default function TopBar({ view, era, year, onSearch, onClearPeriod, activ
           <Wordmark compact={view !== 'home'} />
         </a>
         <nav className="primary-nav" aria-label="Primary">
-          {VIEWS.map((v) => (
+          {views.map((v) => (
             <a key={v.id} href={v.href} className={view === v.id ? 'is-active' : ''} aria-current={view === v.id ? 'page' : undefined}>
               <span>{v.label}</span>
             </a>

@@ -291,6 +291,10 @@ export default function Home({ onSearch, onOpenStories }) {
   const featurePerson = featureStory?.personId != null ? people[featureStory.personId] : null;
   const imported = Boolean(meta.imported);
   const totalPeople = meta.totalPeople;
+  // Written stories only exist in the built-in archive; uploaded trees show
+  // the other views without an empty Stories lens.
+  const lenses = stories.length ? LENSES : LENSES.filter((l) => l.id !== 'stories');
+  const lensWord = ['Zero', 'One', 'Two', 'Three', 'Four'][lenses.length];
 
   const copyForLens = (id) => {
     if (id === 'constellation') {
@@ -370,10 +374,12 @@ export default function Home({ onSearch, onOpenStories }) {
             <strong>{num(stats.datedLifespans)}</strong>
             <span>dated lifespans</span>
           </div>
-          <div>
-            <strong>{num(meta.stories)}</strong>
-            <span>written stories</span>
-          </div>
+          {stories.length ? (
+            <div>
+              <strong>{num(stories.length)}</strong>
+              <span>written stories</span>
+            </div>
+          ) : null}
         </div>
 
         <a className="hero-scroll" href="#the-idea" aria-label="Scroll to the introduction">
@@ -393,9 +399,10 @@ export default function Home({ onSearch, onOpenStories }) {
         </div>
         <div className="home-idea__body">
           <p>
-            The archive holds {num(meta.totalPeople)} {totalPeople === 1 ? 'person' : 'people'}, {num(meta.mappedPlaces)} mapped{' '}
-            {meta.mappedPlaces === 1 ? 'place' : 'places'} and {num(stories.length)} written {stories.length === 1 ? 'story' : 'stories'}. Behind every
-            point is a name, a place, a date, a relation, a gap.
+            The archive holds {num(meta.totalPeople)} {totalPeople === 1 ? 'person' : 'people'} and {num(meta.mappedPlaces)} mapped{' '}
+            {meta.mappedPlaces === 1 ? 'place' : 'places'}
+            {stories.length ? ` and ${num(stories.length)} written ${stories.length === 1 ? 'story' : 'stories'}` : ''}. Behind every point is a name, a place, a
+            date, a relation, a gap.
           </p>
           <p>
             Only {num(meta.peopleWithRecordedParent)} people have an explicitly recorded parent. That leaves a documented network of {num(stats.linked)} lives
@@ -421,14 +428,16 @@ export default function Home({ onSearch, onOpenStories }) {
 
       <section className="home-lenses" aria-labelledby="lenses-title">
         <div className="home-section-head">
-          <SectionMark index="—" label="Four ways of looking" />
+          <SectionMark index="—" label={`${lensWord} ways of looking`} />
           <h2 id="lenses-title">
-            One archive. <em>Four lenses.</em>
+            One archive. <em>
+              {lensWord} {lenses.length === 1 ? 'lens' : 'lenses'}.
+            </em>
           </h2>
           <p>Every view shares the same selected life, family line and moment in time. Begin anywhere; the others will follow.</p>
         </div>
         <div className="lens-list">
-          {LENSES.map(({ id, number, title, label, href, Glyph }) => (
+          {lenses.map(({ id, number, title, label, href, Glyph }) => (
             <a className="lens-row" href={href} key={id} aria-label={`${title}: ${label}`}>
               <div className="lens-row__text">
                 <span className="lens-row__number">{number}</span>
