@@ -89,6 +89,7 @@ Open **http://127.0.0.1:5173/**.
 | `npm run electron:start` | Build, then open the production bundle in Electron |
 | `npm run package` | Build a desktop app for this platform into `release/` |
 | `npm run data` | Rebuild the fictional demo dataset in `src/data/archive.json` |
+| `npm run a11y` | Run the axe-core accessibility audit against a running `npm run preview` |
 
 ### Desktop app (Electron)
 
@@ -352,6 +353,15 @@ npm run data
 ```
 
 This regenerates `src/data/archive.json` from `src/data/land.json`. Edit `scripts/build-demo-data.mjs` if you want a different demo family.
+
+## Accessibility
+
+Everline aims at **WCAG 2.2 Level AA**. The public statement is in the app at `#/accessibility` and is linked from the footer. It records the current status as **partially compliant**: automated axe-core checks pass on the tested views and dialogs, but screen reader testing and a full manual keyboard walkthrough are still pending. Known limitations are listed there and in [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md), the developer guide.
+
+```bash
+npm run preview   # in one terminal
+npm run a11y      # in another: axe-core in headless Chrome across routes, panels, light and dark themes, plus 320px reflow
+```
 
 ## Versioning
 

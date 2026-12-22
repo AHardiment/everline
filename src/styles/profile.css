@@ -262,7 +262,7 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.profile-facts small {
+.profile-facts .profile-fact__note {
   display: block;
   font-size: 10px;
   line-height: 1.55;
@@ -641,7 +641,7 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
-.profile-places small {
+.profile-places .profile-fact__note {
   display: block;
   font-size: 9px;
   line-height: 1.5;
@@ -751,7 +751,7 @@
   .profile-facts dd {
     font-size: 1.18rem;
   }
-  .profile-facts small {
+  .profile-facts .profile-fact__note {
     font-size: 9.5px;
   }
   .profile-section {
@@ -949,4 +949,12 @@
 }
 :root[data-theme='light'] .profile-chrome__branch {
   color: color-mix(in srgb, var(--profile-accent) 55%, var(--ink));
+}
+
+/* Second definition value: the small note under a fact, without a <small> tag inside <dl>. */
+.profile-facts dd.profile-fact__note,
+.profile-places dd.profile-fact__note {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-weight: 400;
 }

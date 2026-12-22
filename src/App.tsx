@@ -12,6 +12,7 @@ import AtlasView from './views/AtlasView';
 import TimelineView from './views/TimelineView';
 import PeopleView from './views/PeopleView';
 import StoriesView from './views/StoriesView';
+import AccessibilityView from './views/AccessibilityView';
 import { branches, people, peopleById, placeById, stories } from './lib/archive';
 import { updatePersonRecord } from './lib/csv';
 import WelcomeDialog, { markWelcomeSeen, shouldShowWelcome } from './components/WelcomeDialog';
@@ -26,7 +27,7 @@ import {
 } from './lib/treeStore';
 import type { ActiveTreeRef, Settings, Story } from './lib/types';
 
-const VIEW_IDS = ['home', 'constellation', 'atlas', 'timeline', 'people', 'stories'] as const;
+const VIEW_IDS = ['home', 'constellation', 'atlas', 'timeline', 'people', 'stories', 'accessibility'] as const;
 type ViewId = (typeof VIEW_IDS)[number];
 
 function readView(): ViewId {
@@ -369,6 +370,8 @@ export default function App({ activeTree, initialFlash = '' }: AppProps) {
         ) : null}
 
         {view === 'stories' ? <StoriesView onSelect={selectPerson} storyTarget={storyTarget} /> : null}
+
+        {view === 'accessibility' ? <AccessibilityView /> : null}
       </div>
 
       {welcomeOpen ? <WelcomeDialog onClose={closeWelcome} onUpload={welcomeUpload} /> : null}

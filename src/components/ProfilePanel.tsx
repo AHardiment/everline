@@ -95,7 +95,7 @@ function RelConstellation({ person, relatives, onPick }: { person: Person; relat
 
   return (
     <div className="rel-constellation">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Relationship constellation for ${person.n}. ${relatives.parents.length} parents, ${relatives.children.length} children, ${relatives.siblings.length} siblings recorded.`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Relationship constellation for ${person.n}. ${relatives.parents.length} parents, ${relatives.children.length} children, ${relatives.siblings.length} siblings recorded. Use Tab or the arrow keys to move between relatives, then Enter to open a profile.`}>
         <defs>
           <radialGradient id="rel-halo" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor={accent} stopOpacity=".22" />
@@ -126,30 +126,40 @@ function RelConstellation({ person, relatives, onPick }: { person: Person; relat
           const b = branchOf(n.person);
           const isParent = n.kind === 'father' || n.kind === 'mother';
           const label = n.kind === 'father' ? 'Father' : n.kind === 'mother' ? 'Mother' : n.kind === 'child' ? 'Child' : 'Sibling';
+          const fullShort = shortName(n.person.n);
+          const shownName = fullShort.length > 18 ? `${fullShort.slice(0, 17)}…` : fullShort;
           return (
             <g
               key={n.key}
               className="rel-node"
               role="button"
               tabIndex={0}
-              aria-label={`${label}: ${n.person.n}, ${lifespanLabel(n.person)}. Open profile.`}
+              aria-label={`${initials(n.person.n)} ${shownName} ${label}, ${lifespanLabel(n.person)}. Open profile.`}
               onClick={() => onPick(n.person.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onPick(n.person.id);
+                } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                  // Arrow keys move focus between the relative nodes.
+                  const all = Array.from(e.currentTarget.ownerSVGElement?.querySelectorAll<SVGGElement>('.rel-node[role="button"]') || []);
+                  const index = all.indexOf(e.currentTarget);
+                  if (index < 0 || !all.length) return;
+                  e.preventDefault();
+                  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+                  all[(index + step + all.length) % all.length].focus();
                 }
               }}
             >
               <circle cx={n.x} cy={n.y} r="20" fill={b.colour} opacity=".11" />
               <circle cx={n.x} cy={n.y} r={isParent ? 13 : 11.5} fill={b.colour} stroke="var(--profile-node-ring)" strokeWidth="1.2" />
-              <text x={n.x} y={n.y + 3.1} textAnchor="middle" className="rel-svg__initials" style={{ fontSize: isParent ? '8.4px' : '7.4px' }}>
+              <text x={n.x} y={n.y + 3.1} textAnchor="middle" aria-hidden="true" className="rel-svg__initials" style={{ fontSize: isParent ? '8.4px' : '7.4px' }}>
                 {initials(n.person.n)}
-              </text>
-              <text x={n.x} y={n.y + (isParent ? 26 : 24)} textAnchor="middle" className="rel-svg__label">
-                {shortName(n.person.n).length > 18 ? `${shortName(n.person.n).slice(0, 17)}…` : shortName(n.person.n)}
-              </text>
-              <text x={n.x} y={n.y + (isParent ? 36 : 34)} textAnchor="middle" className="rel-svg__kind">
+              </text>{' '}
+              <text x={n.x} y={n.y + (isParent ? 26 : 24)} textAnchor="middle" aria-hidden="true" className="rel-svg__label">
+                {shownName}
+              </text>{' '}
+              <text x={n.x} y={n.y + (isParent ? 36 : 34)} textAnchor="middle" aria-hidden="true" className="rel-svg__kind">
                 {label}
               </text>
             </g>
@@ -526,22 +536,22 @@ export default function ProfilePanel({
             <div>
               <dt>Born</dt>
               <dd>{exactBirth(person)}</dd>
-              <small>{person.bp || 'Birth place not recorded'}</small>
+              <dd className="profile-fact__note">{person.bp || 'Birth place not recorded'}</dd>
             </div>
             <div>
               <dt>Died</dt>
               <dd>{exactDeath(person)}</dd>
-              <small>{person.living ? 'Recorded as living' : person.dp || 'Death place not recorded'}</small>
+              <dd className="profile-fact__note">{person.living ? 'Recorded as living' : person.dp || 'Death place not recorded'}</dd>
             </div>
             <div>
               <dt>Lifespan</dt>
               <dd>{lifespanLabel(person)}</dd>
-              <small>{lifeSummary(person)}</small>
+              <dd className="profile-fact__note">{lifeSummary(person)}</dd>
             </div>
             <div>
               <dt>Recorded links</dt>
               <dd>{connectionCount(person)}</dd>
-              <small>{connectionCount(person) ? 'Parent or child references' : 'None in the source yet'}</small>
+              <dd className="profile-fact__note">{connectionCount(person) ? 'Parent or child references' : 'None in the source yet'}</dd>
             </div>
           </dl>
 
@@ -751,12 +761,12 @@ export default function ProfilePanel({
                   <div>
                     <dt>Birth place</dt>
                     <dd>{from ? person.bp || from.name : person.bp || 'Not recorded'}</dd>
-                    <small>{from ? `${Math.abs(from.lat).toFixed(2)}°${from.lat >= 0 ? 'N' : 'S'} · ${Math.abs(from.lon).toFixed(2)}°${from.lon >= 0 ? 'E' : 'W'}${from.approximate ? ' · approximate centre' : ''}` : 'No map coordinate in the source'}</small>
+                    <dd className="profile-fact__note">{from ? `${Math.abs(from.lat).toFixed(2)}°${from.lat >= 0 ? 'N' : 'S'} · ${Math.abs(from.lon).toFixed(2)}°${from.lon >= 0 ? 'E' : 'W'}${from.approximate ? ' · approximate centre' : ''}` : 'No map coordinate in the source'}</dd>
                   </div>
                   <div>
                     <dt>Death place</dt>
                     <dd>{to ? person.dp || to.name : person.living ? 'Living · not applicable' : person.dp || 'Not recorded'}</dd>
-                    <small>{to ? `${Math.abs(to.lat).toFixed(2)}°${to.lat >= 0 ? 'N' : 'S'} · ${Math.abs(to.lon).toFixed(2)}°${to.lon >= 0 ? 'E' : 'W'}${to.approximate ? ' · approximate centre' : ''}` : 'No map coordinate in the source'}</small>
+                    <dd className="profile-fact__note">{to ? `${Math.abs(to.lat).toFixed(2)}°${to.lat >= 0 ? 'N' : 'S'} · ${Math.abs(to.lon).toFixed(2)}°${to.lon >= 0 ? 'E' : 'W'}${to.approximate ? ' · approximate centre' : ''}` : 'No map coordinate in the source'}</dd>
                   </div>
                 </dl>
                 <p className="profile-footnote">

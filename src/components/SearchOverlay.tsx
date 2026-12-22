@@ -99,8 +99,6 @@ export default function SearchOverlay({ open, onClose, onPick, onSeeAll }: Searc
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search a name, place, year or relation…"
             aria-label="Search people"
-            aria-controls="search-results"
-            aria-activedescendant={results[active] ? `search-result-${results[active].id}` : undefined}
             autoComplete="off"
             spellCheck="false"
           />
@@ -124,11 +122,11 @@ export default function SearchOverlay({ open, onClose, onPick, onSeeAll }: Searc
             </p>
           </div>
         ) : results.length ? (
-          <ul className="search-results" id="search-results" role="listbox" aria-label="Search results">
+          <ul className="search-results" aria-label="Search results">
             {results.map((p, index) => {
               const b = branchOf(p);
               return (
-                <li key={p.id} role="option" aria-selected={index === active} id={`search-result-${p.id}`}>
+                <li key={p.id}>
                   <button
                     type="button"
                     className={`search-result ${index === active ? 'is-active' : ''}`}

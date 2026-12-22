@@ -19,7 +19,8 @@
     "electron:start": "npm run build && electron .",
     "package": "node scripts/package.mjs",
     "postinstall": "node scripts/fix-plist-imports.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "a11y": "node scripts/a11y-audit.mjs"
   },
   "overrides": {
     "plist": "^6.0.1"
@@ -44,6 +45,7 @@
     "@types/react-dom": "^18.3.7",
     "@types/three": "^0.170.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "axe-core": "^4.14.1",
     "electron": "^45.8.2",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",

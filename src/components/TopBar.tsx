@@ -50,7 +50,7 @@ export default function TopBar({
   return (
     <>
       <header className={`topbar ${view === 'home' ? 'topbar--home' : ''}`}>
-        <a className="topbar__brand" href="#/" aria-label="Everline — home">
+        <a className="topbar__brand" href="#/">
           <Wordmark compact={view !== 'home'} />
         </a>
         <nav className="primary-nav" aria-label="Primary">

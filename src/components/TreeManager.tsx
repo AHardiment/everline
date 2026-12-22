@@ -607,6 +607,9 @@ export default function TreeManager({ open, activeTreeId, onClose }: TreeManager
               </div>
             </div>
 
+            <label htmlFor="tree-file-input" className="sr-only">
+              Upload a CSV or GEDCOM family file
+            </label>
             <input
               ref={fileInputRef}
               id="tree-file-input"

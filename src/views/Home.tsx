@@ -395,7 +395,7 @@ export default function Home({ onSearch, onOpenStories }: HomeProps) {
           ) : null}
         </div>
 
-        <a className="hero-scroll" href="#the-idea" aria-label="Scroll to the introduction">
+        <a className="hero-scroll" href="#the-idea">
           <span>Scroll to explore</span>
           <i aria-hidden="true" />
         </a>
@@ -451,7 +451,7 @@ export default function Home({ onSearch, onOpenStories }: HomeProps) {
         </div>
         <div className="lens-list">
           {lenses.map(({ id, number, title, label, href, Glyph }) => (
-            <a className="lens-row" href={href} key={id} aria-label={`${title}: ${label}`}>
+            <a className="lens-row" href={href} key={id}>
               <div className="lens-row__text">
                 <span className="lens-row__number">{number}</span>
                 <h3>{title}</h3>

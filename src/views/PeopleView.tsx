@@ -8,7 +8,6 @@ import {
   YEAR_MAX,
   YEAR_MIN,
   branchById,
-  completenessLabel,
   connectionCount,
   groups,
   isConnected,
@@ -352,7 +351,6 @@ export default function PeopleView({
                       className={`person-row ${selectedId === p.id ? 'is-selected' : ''}`}
                       style={{ '--row-accent': b.colour } as CSSProperties}
                       onClick={() => onSelect(p.id, { openProfile: true })}
-                      aria-label={`${p.n}. ${lifespanLabel(p)}. ${b.name}. ${linked ? completenessLabel(p) : 'No recorded parent or child link yet'}. Open profile.`}
                     >
                       <span className="person-row__number">{String(i + 1 + (limit - PAGE >= 0 ? 0 : 0)).padStart(2, '0')}</span>
                       <span className="person-row__name">

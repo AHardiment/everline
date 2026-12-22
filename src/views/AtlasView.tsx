@@ -587,8 +587,18 @@ export default function AtlasView({
           className="atlas-svg"
           viewBox={`0 0 ${MAP_W} ${MAP_H}`}
           preserveAspectRatio="xMidYMid slice"
-          role="img"
-          aria-label={`World atlas showing ${lensInfo.label.toLowerCase()} of family members`}
+          role="group"
+          aria-label={`World atlas showing ${lensInfo.label.toLowerCase()} of family members. Each marker is a button: press Enter to open a place or move closer.`}
+          onKeyDown={(e) => {
+            // Arrow keys move focus between place markers so the map can be explored from the keyboard.
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            const markers = Array.from(e.currentTarget.querySelectorAll<SVGGElement>('.atlas-marker'));
+            const index = markers.indexOf(document.activeElement as SVGGElement);
+            if (index < 0 || !markers.length) return;
+            e.preventDefault();
+            const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+            markers[(index + step + markers.length) % markers.length].focus();
+          }}
         >
           <defs>
             <radialGradient id="atlas-ocean" cx="50%" cy="42%" r="72%">
@@ -676,10 +686,11 @@ export default function AtlasView({
               .sort((a, b) => Number(a.isSelected) - Number(b.isSelected) || a.count - b.count)
               .map((m) => {
               const col = branchById[m.branch]?.colour || 'var(--archive)';
+              const countLabel = `${num(m.count)} ${lens === 'births' ? 'born here' : lens === 'deaths' ? 'died here' : 'lives connected'}`;
               const label =
                 m.kind === 'cluster'
                   ? `${num(m.count)} lives across ${m.ids.length} ${m.ids.length === 1 ? 'place' : 'places'}`
-                  : `${num(m.count)} ${lens === 'births' ? 'born here' : lens === 'deaths' ? 'died here' : 'lives connected'}`;
+                  : `${m.place.name}: ${countLabel}. Open place record`;
               const showText = m.kind === 'place' && (m.isSelected || screen.labelIds.has(m.id));
               return (
                 <g

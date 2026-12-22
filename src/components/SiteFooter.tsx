@@ -7,7 +7,7 @@ export default function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="site-footer__brand">
-        <a href="#/" aria-label="Everline — home">
+        <a href="#/">
           <Wordmark />
         </a>
         {imported ? (
@@ -28,6 +28,7 @@ export default function SiteFooter() {
         <a href="#/timeline">Timeline</a>
         <a href="#/people">People</a>
         {stories.length ? <a href="#/stories">Stories</a> : null}
+        <a href="#/accessibility">Accessibility statement</a>
       </nav>
       <div className="site-footer__notes">
         <p>Places are shown at town, county and country level. Street addresses from the source are not exposed.</p>
