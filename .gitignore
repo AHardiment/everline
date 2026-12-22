@@ -10,6 +10,7 @@ npm-debug.log*
 *.ged
 *.gedcom
 !examples/example-family.csv
+!examples/family-tree-template.csv
 
 # Local tooling and attachments
 .freebuff/

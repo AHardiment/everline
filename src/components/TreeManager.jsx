@@ -169,7 +169,7 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
     const isGedFile = /\.(ged|gedcom)$/i.test(file.name);
     const isCsvFile = /\.csv$/i.test(file.name) || file.type === 'text/csv';
     if (!isGedFile && !isCsvFile) {
-      setFileError('Choose a .csv or .ged file, or download the blank template to start.');
+      setFileError('Choose a .csv or .ged file, or download the CSV template to start.');
       return;
     }
     if (file.size === 0) {
@@ -542,12 +542,24 @@ export default function TreeManager({ open, activeTreeId, onClose }) {
           <section className="tree-upload" aria-labelledby="tree-upload-title">
             <div className="tree-upload__head">
               <h3 id="tree-upload-title">Add a CSV or GEDCOM</h3>
-              <div className="tree-upload__links">
-                <button type="button" className="text-link" onClick={downloadExample} disabled={Boolean(busy)}>
-                  <Icon name="download" size={13} /> Example family
+            </div>
+
+            <div className="tree-start">
+              <div className="tree-start__copy">
+                <strong>No family file yet?</strong>
+                <p>
+                  Download the CSV template, add one row for each person, then upload the file here. Only <code>name</code> is required. The example
+                  family shows every column filled in.
+                </p>
+              </div>
+              <div className="tree-start__actions">
+                <button type="button" className="cta cta--primary tree-start__btn" onClick={downloadTemplate} disabled={Boolean(busy)}>
+                  <Icon name="download" size={15} />
+                  <span>Download CSV template</span>
                 </button>
-                <button type="button" className="text-link" onClick={downloadTemplate} disabled={Boolean(busy)}>
-                  <Icon name="download" size={13} /> Blank template
+                <button type="button" className="cta cta--ghost tree-start__btn" onClick={downloadExample} disabled={Boolean(busy)}>
+                  <Icon name="download" size={15} />
+                  <span>Example family</span>
                 </button>
               </div>
             </div>

@@ -162,7 +162,16 @@ Choose a `.csv`, `.ged` or `.gedcom` file or drop it on the upload box. The file
 
 The **built-in demo archive is read-only**. A partial match against it offers to build a new tree from the demo data plus your changes; the built-in archive is never rewritten.
 
-When updating an uploaded tree, non-empty cells overwrite the matching person's fields, while blank cells leave existing details alone. New rows are appended as new lives. Download any tree as CSV before clearing browser data. Next to the upload area the panel offers **Example family** (`examples/example-family.csv`, a made-up 20-person tree that shows every column) and **Blank template** (a CSV with only the header row).
+When updating an uploaded tree, non-empty cells overwrite the matching person's fields, while blank cells leave existing details alone. New rows are appended as new lives. Download any tree as CSV before clearing browser data.
+
+### Starting without a family file
+
+At the top of the upload area, the panel offers two downloads:
+
+- **Download CSV template** — `family-tree-template.csv` with the full header row and nothing else. Add one row for each person, save as `.csv`, then upload it. Only `name` must be filled in; leave any other cell blank if you do not know it. The same file is in the repository at [`examples/family-tree-template.csv`](examples/family-tree-template.csv).
+- **Example family** — `examples/example-family.csv`, a made-up 20-person tree that shows every column filled in, including parents, places and a family line.
+
+Both files open in Excel, Numbers, Google Sheets or any text editor. Keep the header row unchanged; the column names below are all accepted.
 
 ### CSV columns
 
@@ -268,7 +277,8 @@ electron/preload.cjs        empty preload (nothing exposed to the page)
 scripts/build-demo-data.mjs deterministic fictional demo dataset builder
 scripts/electron-dev.mjs    starts Vite, then opens the desktop window
 docs/screenshots/           screenshots used in this README
-examples/example-family.csv made-up sample family offered by the Example family button
+examples/example-family.csv      made-up sample family offered by the Example family button
+examples/family-tree-template.csv CSV header row only, offered by the Download CSV template button
 src/
   data/archive.json         generated demo dataset (~1.6 MB, includes map outlines)
   data/land.json            world country outlines (map geography only)
