@@ -116,17 +116,34 @@ Why Electron and not Rust? The app is already HTML, CSS, React and WebGL. Electr
 
 `npm run package` runs `scripts/package.mjs`, which calls the `@electron/packager` Node API and writes `release/Everline-<platform>-<arch>/` (`Everline.app` on macOS, `Everline.exe` on Windows). The version comes from `package.json` in one place: the packaging script, the window title, the top bar badge, the welcome dialog and the Settings About block all read the same value.
 
+The release gives one easy download per system:
+
+- **macOS — `Everline-macos.dmg`**: open the disk image and drag **Everline** into **Applications**. One universal app runs on both Intel and Apple Silicon Macs.
+- **Windows — `Everline-Setup.exe`**: open the installer and follow the steps. It installs for the current user without an administrator prompt, adds a Start menu shortcut and an optional desktop shortcut, and opens the app when it finishes.
+
+To build the same files locally:
+
+```bash
+# macOS
+node scripts/package.mjs --platform=darwin --arch=universal
+bash scripts/make-dmg.sh              # artifacts/Everline-macos.dmg
+
+# Windows (needs Inno Setup, which is installed on the windows-latest runner)
+node scripts/package.mjs --platform=win32 --arch=x64
+pwsh scripts/make-installer.ps1       # artifacts/Everline-Setup.exe
+```
+
 The **Release** GitHub Actions workflow (`.github/workflows/release.yml`) runs when a version tag such as `v0.1.5` is pushed:
 
-1. **Build** jobs run on macOS and Windows: install, lint, build, package, zip with a platform-specific step (`ditto` on macOS, `Compress-Archive` in PowerShell on Windows), then upload a workflow artifact. Build jobs never touch releases.
-2. **Publish GitHub release** waits for every build job (`needs: build`), downloads the artifacts, creates the release as a pre-release only if it is missing, then uploads all zips with `--clobber`.
+1. **Build** jobs: one macOS job (universal app, then `scripts/make-dmg.sh`) and one Windows job (x64 app, then `scripts/make-installer.ps1` built from `build/installer.iss`). Each uploads its installer as a workflow artifact and never touches releases. There is only one macOS job per release, because macOS runners are in short supply.
+2. **Publish GitHub release** waits for both builds (`needs: build`), downloads the artifacts, creates the release as a pre-release only if it is missing, then uploads `Everline-macos.dmg` and `Everline-Setup.exe` with `--clobber`.
 
 ```bash
 git tag v0.1.5
 git push origin v0.1.5
 ```
 
-The release assets are `Everline-macos-arm64.zip`, `Everline-macos-x64.zip` and `Everline-windows-x64.zip`. The builds are not code-signed or notarised, so macOS may ask you to confirm the first launch (right-click the app, then **Open**).
+The builds are not code-signed or notarised. On first launch macOS may block the app (right-click **Everline** in Applications, then choose **Open**, or allow it in **System Settings → Privacy & Security**). On Windows, SmartScreen may show a warning (choose **More info → Run anyway**). Removing these warnings needs an Apple Developer certificate for signing and notarisation, and a Windows code-signing certificate.
 
 ## What is in the app
 

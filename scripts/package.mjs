@@ -66,6 +66,7 @@ const appPaths = await packager({
     /^\/public($|\/)/,
     /^\/vendor($|\/)/,
     /^\/release($|\/)/,
+    /^\/artifacts($|\/)/,
     /^\/The family atlas/,
     /^\/eslint\.config\.js$/,
     /^\/vite\.config\.js$/,

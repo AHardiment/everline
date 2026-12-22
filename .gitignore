@@ -25,3 +25,6 @@ Thumbs.db
 
 # Private family source files are never published.
 The family atlas*.html
+
+# Local installer output
+artifacts/
